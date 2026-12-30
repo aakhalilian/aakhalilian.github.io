@@ -55,9 +55,16 @@ function view(v) {
 $('show-list').onclick = () => view('list'); $('close-list').onclick = () => view(game?.started ? 'game' : 'title');
 $('play').onclick = () => { game.start(); view('game'); $('view').focus(); $('play').blur(); };
 
+// The map leads you to whatever you pick on it, or in the list next to it. Jumping there is one more press
+const STOPS = [...all, { slug: 'race', name: 'Hotfix Run', kind: 'race', no: '⚑' }], sayNo = (e, p) => { e.textContent = store.found.includes(p.slug) ? '✓' : p.no; e.dataset.kind = p.kind; };
+function mapCard() {
+  const to = game.aimed(), { way, to: id } = hud.big, P = STOPS.find(p => p.slug === id); $('map-card').hidden = !P; for (const b of $('map-list').children) b.setAttribute('aria-pressed', String(b.dataset.slug === P?.slug)); if (!P) return;
+  sayNo($('map-no'), P); $('map-name').textContent = P.name; const here = way.length < 12; $('map-far').textContent = here ? 'You are here' : hud.far(way.length); $('map-how').textContent = here ? '' : to ? game.race ? ', after this race' : ', follow the blue line' : ', the nearest one left'; $('map-jump').onclick = () => { $('map').close(); game.target = P.slug; game.travel(P.slug); };
+}
+function pickStop(m) { game.target = m.id; hud.big.lead(); mapCard(); }
 function openMap() {
-  $('map-list').replaceChildren(...all.map(p => { const no = el('span', { className: 'no', textContent: store.found.includes(p.slug) ? '✓' : p.no }); no.dataset.kind = p.kind; return el('button', { onclick: () => { $('map').close(); game.target = p.slug; game.travel(p.slug); } }, no, p.name); }));
-  hud.drawBig($('bigmap')); show($('map'));
+  $('map-list').replaceChildren(...STOPS.map(p => { const no = el('span', { className: 'no' }), b = el('button', { onclick: () => pickStop(game.markers.find(m => m.id === p.slug)) }, no, p.name); sayNo(no, p); b.dataset.slug = p.slug; return b; }));
+  show($('map')); hud.big.open(); mapCard(); $('bigmap').dataset.quiet = 1; $('bigmap').focus({ preventScroll: true });
 }
 let done = false; // celebrate once the last project's panel is closed
 function finished() { if (!game?.started || done || justFound === null) return; const P = game.progress(); if (justFound && P.found === P.total) { done = true; banner('Every project found', 'Thanks for driving around. The city stays open.'); } justFound = null; }
@@ -104,7 +111,7 @@ async function boot() {
     await new Promise(r => setTimeout(r, 30)); // let the title paint first
     const g = new Game($('view'), { site: SITE, projects: PROJECTS, places: PLACES, calm, touch, gfx, save: store, at: last, on: {
       toast, banner, alert, wanted, fade, car: toast, hud: dt => hud?.tick(dt), stop: (slug, first) => { justFound = first && all.find(p => p.slug === slug).kind === 'project'; openStop(slug); }, save: s => { store = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not saved */ } }, keep: s => { try { localStorage.setItem(KEY + '-at', s); } catch { /* not saved */ } } } }); await g.build(); game = g;
-    hud = new Hud(game); if (new URLSearchParams(location.search).has('debug')) { const { Debug } = await import('./debug.js'); game.debug = new Debug(game); } await game.ready(); window.game = game; settle(); $('play').disabled = false; $('play').textContent = store.found.length || Number.isFinite(last?.x) ? 'Keep exploring' : 'Start driving';
+    hud = new Hud(game, pickStop); if (new URLSearchParams(location.search).has('debug')) { const { Debug } = await import('./debug.js'); game.debug = new Debug(game); } await game.ready(); window.game = game; settle(); $('play').disabled = false; $('play').textContent = store.found.length || Number.isFinite(last?.x) ? 'Keep exploring' : 'Start driving';
     if (all.some(p => p.slug === slug)) openStop(slug);
   } catch (err) {
     console.error(err); $('note').textContent = 'The city could not start in this browser, so here is everything as a list.'; $('note').hidden = false; $('play').hidden = true; view('list'); $('close-list').hidden = true; $(`row-${slug}`)?.scrollIntoView();

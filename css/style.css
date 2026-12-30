@@ -66,7 +66,7 @@ body:not([data-view=title]) #title { display: none; }
 #clock { font-size: 31px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
 
 .corner { position: absolute; left: var(--pad); bottom: max(16px, env(safe-area-inset-bottom)); }
-#mini { width: 220px; height: 150px; display: block; border-radius: 12px; border: 3px solid rgba(255, 255, 255, .9); background: #1b4a5c; }
+#mini { width: 220px; height: 150px; display: block; border-radius: 12px; border: 3px solid rgba(255, 255, 255, .9); background: #90d8ec; }
 #district { margin-top: 7px; font-size: 18px; font-weight: 800; line-height: 1.2; }
 #speed { position: absolute; right: 24px; bottom: 18px; text-align: right; font-weight: 700; font-size: 17px; }
 #speed b { font-size: 58px; font-weight: 900; letter-spacing: -.03em; line-height: .9; font-variant-numeric: tabular-nums; }
@@ -166,14 +166,16 @@ dialog::backdrop { background: rgba(9, 12, 18, .58); }
 .sign-card .btn:not(.primary):not(.dark), #rows .btn { background: none; border-color: var(--ink); color: var(--ink); }
 .sign-card .btn:not(.primary):not(.dark):hover, #rows .btn:hover { background: var(--ink); color: #fff; }
 .map-wrap { display: grid; grid-template-columns: auto 270px; background: var(--paper); border-radius: 16px; overflow: hidden; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); }
-#bigmap { width: min(116vh, calc(100vw - 334px)); aspect-ratio: 1700 / 1110; display: block; }
+.map-view { position: relative; width: min(122vh, calc(100vw - 334px)); aspect-ratio: 1720 / 1130; max-height: calc(100vh - 32px); background: #90d8ec; } #bigmap { outline: 0; position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; } #bigmap:focus-visible:not([data-quiet]) { outline: 3px solid var(--blue); outline-offset: -3px; }
+.map-zoom { position: absolute; right: 12px; bottom: 14px; display: grid; border-radius: 10px; overflow: hidden; background: #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, .35); } .map-zoom button { width: 42px; height: 42px; border: 0; background: none; color: #46525e; font-size: 25px; font-weight: 700; line-height: 1; display: grid; place-items: center; } .map-zoom button + button { border-top: 1px solid #e1e5e8; } .map-zoom button:hover { background: #eef2f5; } .map-zoom svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2; } .map-zoom .in { fill: currentColor; stroke: none; }
+#map-card { position: absolute; left: 12px; bottom: 14px; max-width: calc(100% - 90px); display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: #fff; box-shadow: 0 2px 9px rgba(0, 0, 0, .32); } #map-card[hidden] { display: none; } #map-card p { min-width: 0; line-height: 1.25; } #map-card p b { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #map-card p span { color: var(--mute); font-size: 14px; font-weight: 600; } #map-card .btn { flex: none; margin-left: 6px; }
 .map-side { padding: 24px 20px 20px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
 .map-side h2, .help h2 { font-size: 1.7rem; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
 #map-list { display: grid; gap: 2px; margin-bottom: auto; }
 #map-list button { display: flex; gap: 11px; align-items: center; width: 100%; min-height: 44px; padding: 4px 8px 4px 4px; border: 0; border-radius: 8px; background: none; text-align: left; font-weight: 700; }
-#map-list button:hover { background: #fff; }
+#map-list button:hover { background: #fff; } #map-list button[aria-pressed=true] { background: #fff; box-shadow: inset 0 0 0 2px #2f6bff; } .map-side p { color: var(--mute); font-size: 15px; line-height: 1.35; margin-top: -6px; }
 .no { flex: none; width: 31px; height: 31px; padding-top: 2px; border-radius: 7px; background: var(--green); color: #fff; font-weight: 800; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--green), inset 0 0 0 3px #fff; }
-.no[data-kind=place] { background: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue), inset 0 0 0 3px #fff; }
+.no[data-kind=race] { background: var(--brown); box-shadow: inset 0 0 0 1.5px var(--brown), inset 0 0 0 3px #fff; } .no[data-kind=place] { background: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue), inset 0 0 0 3px #fff; }
 .help { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; background: #fff; border-radius: 16px; padding: 28px; }
 .help dl { margin: 14px 0; } .help dl div { display: grid; grid-template-columns: 190px 1fr; padding: 4px 0; border-top: 1px solid var(--line); align-items: center; }
 .help kbd { background: var(--ink); color: #fff; } .help dt { font-weight: 700; } .help p { margin-bottom: 14px; }
@@ -190,7 +192,10 @@ dialog::backdrop { background: rgba(9, 12, 18, .58); }
 .row .txt { padding-top: 4px; } .row .txt strong { display: block; font-size: 1.12rem; line-height: 1.35; margin-bottom: 8px; }
 .row .tags { margin-top: 10px; } .row .actions { margin-top: 14px; }
 @media (max-width: 700px) {
-  .row { grid-template-columns: 1fr; gap: 12px; } .map-wrap { grid-template-columns: 1fr; overflow: auto; } #bigmap { width: calc(100vw - 32px); max-width: none; max-height: 46vh; object-fit: contain; background: #1b4a5c; }
+  .row { grid-template-columns: 1fr; gap: 12px; } .map-wrap { grid-template-columns: 1fr; overflow: auto; } .map-view { width: calc(100vw - 32px); aspect-ratio: auto; height: 56vh; } #map-card { left: 8px; bottom: 8px; gap: 9px; padding: 8px 9px; max-width: calc(100% - 68px); } #map-card .btn { padding-inline: 12px; margin-left: 0; } .map-zoom { right: 8px; bottom: 8px; }
   .help dl div { grid-template-columns: 1fr; } .sign-card .sign { padding: 28px 22px 22px; } .sign-card .body { padding: 32px 20px 22px; margin-inline: 8px; }
 }
+@media (max-width: 700px), (max-height: 480px) { #map-how { display: none; } }
+@media (max-width: 360px) { #map-no { display: none; } #map-card { padding-left: 13px; } #map-card .btn { font-size: 15px; padding-inline: 10px; } #map-card p b { white-space: normal; } }
+@media (min-width: 701px) and (max-width: 1100px) and (orientation: portrait) { .map-view { aspect-ratio: auto; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } #fade.on { animation-duration: .3s; } #wanted, #wanted i { animation: none !important; } #wanted.lost i.on { opacity: .55; } }

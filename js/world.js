@@ -13,7 +13,7 @@ import { Harbor } from './harbor.js';
 import { Estates } from './estates.js';
 import { Gardens } from './gardens.js';
 import { Plaza } from './plaza.js';
-import { landHeight, makeLand, EDGES, inHarbor, inEstates, street as landStreet, hit, COASTS, FIELDS, FLOORS, stream } from './land.js';
+import { landHeight, makeLand, EDGES, inHarbor, inEstates, street as landStreet, hit, FIELDS, FLOORS } from './land.js';
 
 export const PITCH = 72, HALF = 8, COLS = 8, ROWS = 7, X0 = -288, Z0 = -252;
 export const nodeX = i => X0 + i * PITCH, nodeZ = j => Z0 + j * PITCH;
@@ -64,7 +64,7 @@ export function footing(x, z) {
 export const LOTS = []; // gardens and yards, where nothing grows wild
 export const PAVED = []; // squares, docks and yards add themselves here: (x, z, height) => 'hard', 'wood' or nothing
 
-function zone(i, j) {
+export function zone(i, j) {
   if (i === 3 && j === 4) return 'park';
   if (i >= 6 && j >= 4) return 'port';
   if (j === 6) return 'beach';
@@ -655,24 +655,6 @@ export class World {
     // Signals: north-south and east-west take turns
     const p = time % 18, ns = p < 7.4, ew = p >= 9 && p < 16.4; this.signal = { ns, ew };
     const set = (m, on) => this.mat[m].color.copy(this.mat[m].userData.c).multiplyScalar(on ? 1.5 + L * 1.6 : .1); set('nsG', ns); set('nsR', !ns); set('ewG', ew); set('ewR', !ew);
-  }
-
-  // Flat map used by the minimap and the full map. Two pixels per metre
-  paintMap() {
-    const M = { x: -1000, z: -690, w: 1700, h: 1110, scale: 2 }, c = document.createElement('canvas'); c.width = M.w * 2; c.height = M.h * 2; const g = c.getContext('2d'); g.scale(2, 2); g.translate(-M.x, -M.z);
-    const box = (x0, z0, x1, z1, col) => { g.fillStyle = col; g.fillRect(x0, z0, x1 - x0, z1 - z0); }, shape = (P, col) => { g.fillStyle = col; g.beginPath(); for (const p of P) g.lineTo(p[0], p[1]); g.closePath(); g.fill(); }, turned = ([x, z, w, d, a = 0], col) => { g.save(); g.translate(x, z); g.rotate(-a); g.fillStyle = col; g.fillRect(-w / 2, -d / 2, w, d); g.restore(); }, S = 26; g.lineCap = g.lineJoin = 'round';
-    box(M.x, M.z, M.x + M.w, M.z + M.h, '#1b4a5c'); const wild = []; for (let z = -262; z > -700; z -= 6) { let x = -360; while (x > -760 && N.hillHeight(x, z) > -1.4) x -= 6; wild.push([Math.max(x, stream(z) + 12), z]); } shape([...wild, [380, -700], [330, -560], [330, -262]], '#4f7a3a');
-    for (const [P, col] of [[COASTS.estates, '#557f3d'], [COASTS.harbor, '#58684c']]) { shape(P, col); g.strokeStyle = 'rgba(214,190,140,.55)'; g.lineWidth = 3; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; if (a[2] < 1 || b[2] < 1 || a[1] < -585 && a[0] > 0 || a[0] > 0 && a[0] < 330) continue; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); } }
-    g.strokeStyle = '#c9a878'; g.lineWidth = 5; g.beginPath(); for (let z = -262; z > -600; z -= 5) g.lineTo(N.trackX(z), z); g.stroke(); g.fillStyle = '#7c5436'; g.beginPath(); g.arc(N.MILL.x, N.MILL.z, 8, 0, 7); g.fill();
-    box(-344, -274, 344, 262, '#474c4a'); g.fillStyle = '#a8946a'; g.beginPath(); g.moveTo(-344, 258); g.lineTo(-344, 279); g.quadraticCurveTo(-318, 308, -288, 309); g.lineTo(288, 309); g.quadraticCurveTo(318, 308, 344, 279); g.lineTo(344, 258); g.fill(); box(-296, -260, 296, 260, '#15171b');
-    for (let i = 0; i < COLS; i++) for (let j = 0; j < ROWS; j++) { const x = nodeX(i) + 8, z = nodeZ(j) + 8; box(x, z, x + 56, z + 56, { park: '#48693a', heights: '#4f5c42' }[zone(i, j)] || '#43474d'); }
-    box(-644, -154, -563, -74, '#48693a'); for (const [grow, col] of [[2.6, '#8b8d88'], [0, '#15171b']]) for (const e of EDGES) { g.strokeStyle = e.bridge && !grow ? '#7a2f22' : col; g.lineWidth = e.w * 2 + grow; g.beginPath(); for (let i = 0; i < e.n; i++) g.lineTo(e.x[i], e.z[i]); g.stroke(); if (e.b.end) { g.fillStyle = col; g.beginPath(); g.arc(e.b.x, e.b.z, e.b.end + grow / 2, 0, 7); g.fill(); } }
-    for (const o of FLOORS) if (o.x0 < -859 || o.z0 > 226) box(o.x0, o.z0, o.x1, o.z1, '#8d7350'); for (const f of this.footprints) turned(f, '#5d626a'); for (const b of this.boatList) turned([b.x, b.z, 3, 9, b.a], '#c8d2d6'); g.fillStyle = '#e8503a'; g.beginPath(); g.arc(-917, -577, 7, 0, 7); g.fill();
-    box(PIER.x0, PIER.z0, PIER.x1, PIER.z1, '#8d7350'); box(WHEEL_DECK.x0, WHEEL_DECK.z0, WHEEL_DECK.x1, WHEEL_DECK.z1, '#8d7350');
-    g.fillStyle = '#2f7f93'; for (const [x, z, r] of [[-36, 72, 13], [470, -462, 17]]) { g.beginPath(); g.arc(x, z, r, 0, 7); g.fill(); }
-    box(296, -274, 344, -192, '#557f3d'); g.fillStyle = '#b9ad98'; g.beginPath(); g.arc(321, -231, 15, 0, 7); g.fill(); g.fillStyle = '#e2805c'; g.beginPath(); g.arc(321, -231, 5.5, 0, 7); g.fill();
-    g.fillStyle = '#d98a35'; for (const r of RAMPS) g.fillRect(r.x - 4, r.z - 4, 8, 8);
-    return Object.assign(M, { canvas: c });
   }
 }
 Object.assign(World.prototype, City, Streets, Lots, Gardens, Harbor, Estates, Plaza, { Builder });

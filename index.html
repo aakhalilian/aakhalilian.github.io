@@ -102,8 +102,12 @@
 </article></dialog>
 
 <dialog id="map" aria-labelledby="map-title"><div class="map-wrap">
-  <canvas id="bigmap" role="img" aria-label="Map of the city with every stop marked"></canvas>
-  <div class="map-side"><h2 id="map-title">Where to?</h2><div id="map-list"></div><button class="btn dark" data-close>Close map</button></div>
+  <div class="map-view">
+    <canvas id="bigmap" tabindex="0" role="application" aria-label="Map of the city. Arrow keys move it, plus and minus zoom. The list of stops picks where to go."></canvas>
+    <div class="map-zoom"><button id="map-me" aria-label="Show where I am" title="Show where I am"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle class="in" cx="12" cy="12" r="2.4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button><button id="map-in" aria-label="Zoom in" title="Zoom in">+</button><button id="map-out" aria-label="Zoom out" title="Zoom out">&minus;</button></div>
+    <div id="map-card" aria-live="polite" hidden><span class="no" id="map-no"></span><p><b id="map-name"></b><span id="map-far"></span><span id="map-how"></span></p><button class="btn primary" id="map-jump">Jump there</button></div>
+  </div>
+  <div class="map-side"><h2 id="map-title">Where to?</h2><p>Pick a stop here or on the map, and the blue line leads you there.</p><div id="map-list"></div><button class="btn dark" data-close>Close map</button></div>
 </div></dialog>
 
 <dialog id="help" aria-labelledby="help-title"><div class="help">
@@ -119,6 +123,7 @@
     <div><dt><kbd>R</kbd></dt><dd>Repair the car and put it back on the road (not while you are wanted). On foot, your own car comes to you.</dd></div>
     <div><dt><kbd>H</kbd></dt><dd>Horn</dd></div>
     <div><dt><kbd>Q</kbd> or Radio</dt><dd>Change station. On foot, put your headphones on.</dd></div>
+    <div><dt><kbd>M</kbd> or Map</dt><dd>The city map. Drag to move it, scroll or pinch to zoom, and pick a stop to be led there.</dd></div>
     <div><dt><kbd>G</kbd></dt><dd>Change the graphics: Max, Medium or Fast. The city picks one for your machine, and once you choose, it keeps your choice.</dd></div>
     <div><dt><kbd>O</kbd></dt><dd>Full screen, on and off</dd></div>
   </dl>

@@ -41,7 +41,7 @@ const COINS = [
   { garage: '/home/admin', reach: 2.5 }, // on top of the car in a closed garage. Not to be had through the wall
 ]; // New ones go at the end: a saved game remembers them by number. Without a height they float over the ground
 const GOLD = 5; // how many there used to be. Whoever found them all back then keeps the golden car
-const RACE_START = { x: 180, z: 245.8 };
+const RACE_START = { x: 180, z: 245.8, dx: 0, dz: 1, axis: 'x', road: 252 };
 const RACE = [[6, 7], [4, 7], [2, 7], [1, 7], [1, 5], [1, 3], [3, 3], [4, 3], [4, 1], [6, 1], [7, 1], [7, 3], [7, 4], [6, 4], [6, 6], [6, 7]].map(([i, j]) => ({ x: nodeX(i), z: nodeZ(j) }));
 
 export class Game {
@@ -88,7 +88,7 @@ export class Game {
       const g = new THREE.Group(), cyl = new THREE.Mesh(geo, mat), rm = new THREE.MeshBasicMaterial({ transparent: true, opacity: .9 }), rg = new THREE.Mesh(ring, rm); rg.position.y = .09; g.position.set(x, groundHeight(x, z), z);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })); sp.position.y = 4.3; sp.scale.set(1.9, 1.9, 1); g.add(cyl, rg, sp); this.scene.add(g); return { ...o, x, z, g, mat, rm, sp, label };
     };
-    let n = 0; this.markers = this.stops.map(s => mk(s.spot.x, s.spot.z, s.kind === 'project' ? String(++n) : s.slug[0].toUpperCase(), { stop: s })); for (const m of this.markers) { const s = m.stop.spot, x = m.x + s.dz * 10, z = m.z - s.dx * 10; for (const q of this.lot.all) if (Math.hypot(q.x - x, q.z - z) < 7) q.gone = true; } /* where fast travel sets you down */ this.markers.push(mk(RACE_START.x, RACE_START.z, '⚑', { race: true }));
+    let n = 0; this.markers = this.stops.map(s => mk(s.spot.x, s.spot.z, s.kind === 'project' ? String(++n) : s.slug[0].toUpperCase(), { stop: s })); for (const m of this.markers) { const s = m.stop.spot, x = m.x + s.dz * 10, z = m.z - s.dx * 10; for (const q of this.lot.all) if (Math.hypot(q.x - x, q.z - z) < 7) q.gone = true; } /* where fast travel sets you down */ this.markers.push(mk(RACE_START.x, RACE_START.z, '⚑', { race: true })); for (const m of this.markers) m.id = m.race ? 'race' : m.stop.slug;
     this.gate = mk(0, 0, '', {}); this.gate.g.scale.set(2.6, 2.2, 2.6); this.gate.g.visible = false; this.gate.sp.visible = false; this.gate.mat.uniforms.c.value.set('#ffb01f'); this.gate.rm.color.set('#ffb01f');
 // A thick gold coin with a raised rim, and < > on both sides
     const bits = [new THREE.CylinderGeometry(.82, .82, .15, 40).rotateX(Math.PI / 2), new THREE.TorusGeometry(.82, .1, 10, 40)], marks = []; for (const q of [-1, 1]) for (const r of [-1, 1]) marks.push(new THREE.BoxGeometry(.13, .46, .24).rotateZ(q * r * .62).translate(q * .36, r * .165, 0)); const sg = THREE.mergeGeometries(bits), mg = THREE.mergeGeometries(marks), mm = new THREE.MeshStandardMaterial({ color: '#7a4300', roughness: .6 }), sm = new THREE.MeshStandardMaterial({ color: '#ffc93c', emissive: '#ff9d00', emissiveIntensity: .75, metalness: .5, roughness: .3 });
@@ -248,7 +248,7 @@ export class Game {
     for (const v of this.traffic.cars) if (v !== this.p.car && v.mode !== 'race' && Math.hypot(v.x - x, v.z - z) < 14) this.traffic.place(v, { x, z }); this.sync(); this.snap = true; if (msg) this.on.toast(msg);
   }
   travel(slug) {
-    const m = this.markers.find(q => q.stop?.slug === slug); if (!m) return; const s = m.stop.spot; if (this.locked) return; this.talk.close(); this.police.end(true); if (this.race) this.endRace('Race abandoned');
+    const m = this.markers.find(q => q.id === slug); if (!m) return; const s = m.stop?.spot || RACE_START; if (this.locked) return; this.talk.close(); this.police.end(true); if (this.race) this.endRace('Race abandoned');
     const hx = -s.dz, hz = s.dx; this.placeAt(m.x - hx * 10, m.z - hz * 10, Math.atan2(hx, hz)); m.dismissed = false; // facing the way traffic flows, just short of the stop
   }
 
@@ -292,9 +292,11 @@ export class Game {
 
   // Next place to head for, and a driving route to it.
   goal() {
-    if (this.race) return { ...this.race.gates[this.race.n], name: `${this.race.street ? 'Checkpoint' : 'Gate'} ${this.race.n + 1} of ${this.race.gates.length}`, race: true }; let m = this.target && this.markers.find(q => q.stop?.slug === this.target);
-    if (m && this.target && Math.hypot(m.x - this.p.x, m.z - this.p.z) < 5) { this.target = null; m = null; } if (!m) m = this.markers.filter(q => q.stop?.kind === 'project' && !this.found.has(q.stop.slug)).sort((a, b) => Math.hypot(a.x - this.p.x, a.z - this.p.z) - Math.hypot(b.x - this.p.x, b.z - this.p.z))[0]; return m && { x: m.x, z: m.z, name: m.stop.name, no: m.label, kind: m.stop.kind, spot: m.stop.spot };
+    if (this.race) return { ...this.race.gates[this.race.n], name: `${this.race.street ? 'Checkpoint' : 'Gate'} ${this.race.n + 1} of ${this.race.gates.length}`, race: true }; let m = this.aimed();
+    if (m && this.target && Math.hypot(m.x - this.p.x, m.z - this.p.z) < 5) { this.target = null; m = null; } if (!m) m = this.markers.filter(q => q.stop?.kind === 'project' && !this.found.has(q.stop.slug)).sort((a, b) => Math.hypot(a.x - this.p.x, a.z - this.p.z) - Math.hypot(b.x - this.p.x, b.z - this.p.z))[0]; return m && this.goalOf(m);
   }
+  aimed() { return this.target ? this.markers.find(q => q.id === this.target) : undefined; } // the one picked on the map, if any
+  goalOf(m) { const s = m.stop; return { id: m.id, x: m.x, z: m.z, name: s ? s.name : 'Hotfix Run', no: m.label, kind: s ? s.kind : 'race', spot: s ? s.spot : RACE_START }; }
   route(goal) {
     const { x, z } = this.p, { points, length } = route(x, z, goal), dir = along(points, 26); if (this.race) for (const g of this.race.gates.slice(this.race.n + 1, this.race.n + 3)) points.push([g.x, g.z]);
     return { points, length, bearing: dir ? wrap(Math.atan2(dir[0] - x, dir[1] - z) - this.viewYaw()) : 0 };
