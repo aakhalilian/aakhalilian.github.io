@@ -1,7 +1,9 @@
 // The map, drawn from the same data as the city and not from a picture, so it is sharp at any size.
 // It looks like the maps people have on their phones: pale land, grey-blue streets, green parks, and dark at night.
 import { nodeX, nodeZ, COLS, ROWS, zone, STREETS, RAMPS } from './world.js';
-import { EDGES, COASTS, FLOORS } from './land.js';
+import { EDGES, COASTS, FLOORS, FIELD } from './land.js';
+import { GROUND, RUN, TAXI, PLANES, TOWER } from './airport.js';
+import { SHAPES } from './planes.js';
 import { stream, trackX, hillHeight, MILL } from './nature.js';
 
 const DAY = { water: '#90d8ec', land: '#f5f6f8', shop: '#fcf7e8', park: '#c0f0d4', wood: '#aee6c6', sand: '#f8e8d0', deck: '#eadfce', deckLine: '#d6c6ae', road: '#c6d5e2', main: '#8ba6c2', edge: '#ffffff', build: '#e4e5ea', wall: '#cfd2da', path: '#ffffff', pathLine: '#8fcfa9', boat: '#ffffff',
@@ -9,18 +11,18 @@ const DAY = { water: '#90d8ec', land: '#f5f6f8', shop: '#fcf7e8', park: '#c0f0d4
 const NIGHT = { water: '#17263c', land: '#242f3e', shop: '#2a3445', park: '#22403c', wood: '#1f4a40', sand: '#3d3d42', deck: '#43454c', deckLine: '#565a63', road: '#46536a', main: '#7d6d58', edge: '#1c2634', build: '#303c4e', wall: '#3f4d62', path: '#3a5a52', pathLine: '#4f7a6c', boat: '#8d9bb0',
   text: '#d3dae4', halo: '#1a2330', area: '#d59f6b', sea: '#6f9cc4', name: '#c3ccd8', nature: '#7fc79a', sight: '#6cc7d1', route: '#5b8cff', casing: '#0d2a80', dot: '#4d8dff' };
 export const theme = night => night ? NIGHT : DAY;
-export const BOUNDS = { x0: -1010, z0: -700, x1: 710, z1: 430 };
+export const BOUNDS = { x0: -1010, z0: -700, x1: 860, z1: 530 };
 const MAIN = new Set(['Ocean Blvd', 'Null St', 'Main Ave', 'Harbor Ave', 'Async St', 'Breakpoint Bridge', 'Breakpoint Blvd', 'Port Forward Dr', 'Shoreline Dr', 'Root Access Dr', 'Superuser Dr']); // the bigger streets, drawn darker
-const AREAS = [['Downtown Main', 108, -108], ['Upstream Harbor', -652, 64], ['Root Access Estates', 400, -500], ['The Greenfield', -20, -372], ['Legacy District', -180, -72], ['Merge Heights', 36, -204], ['Middleware', -200, 108], ['Port 8080', 216, 108]];
-const WATERS = [['The Mainstream', -394, 20, -Math.PI / 2], ['Port Forward Marina', -958, 60, -Math.PI / 2], ['Null Beach', -190, 291, 0]];
-const SIGHTS = [['Runtime Square', 72, -38, 'eye'], ['Fork Park', -36, 72, 'tree'], ['Heartbeat Lighthouse', -917, -577, 'eye'], ['Windmill', MILL.x, MILL.z, 'eye'], ['Shell Script Plaza', 321, -231, 'eye'], ['Memory Pool', 470, -462, 'tree'], ['Deprecated Pier', 28, 352, 'eye'], ['Cherry Pick Park', -603, -114, 'tree'], ['Shipping Containers', -757, 245, 'boat']];
+const AREAS = [['Downtown Main', 108, -108], ['Upstream Harbor', -652, 64], ['Root Access Estates', 400, -500], ['The Greenfield', -20, -372], ['Legacy District', -180, -72], ['Merge Heights', 36, -204], ['Middleware', -200, 108], ['Port 8080', 216, 108], ['CD International', 470, 112]];
+const WATERS = [['The Mainstream', -394, 20, -Math.PI / 2], ['Port Forward Marina', -958, 60, -Math.PI / 2], ['Null Beach', -190, 291, 0], ['Sandbox Bay', 520, -234, 0]];
+const SIGHTS = [['Runtime Square', 72, -38, 'eye'], ['Fork Park', -36, 72, 'tree'], ['Heartbeat Lighthouse', -917, -577, 'eye'], ['Windmill', MILL.x, MILL.z, 'eye'], ['Shell Script Plaza', 321, -231, 'eye'], ['Memory Pool', 470, -462, 'tree'], ['Deprecated Pier', 28, 352, 'eye'], ['Cherry Pick Park', -603, -114, 'tree'], ['Shipping Containers', -757, 245, 'boat'], ['Main Terminal', 418, 36, 'eye'], ['Flow Control Tower', TOWER[0], TOWER[1], 'eye'], ['Hello World Flying Club', 545, 214, 'eye']];
 const HILL_SIGN = ['AAKHALILIAN', -90, -436];
 const FONT = 'Overpass, sans-serif', wrapUp = a => { a = Math.atan2(Math.sin(a), Math.cos(a)); return a > 1.5708 ? a - Math.PI : a <= -1.5708 ? a + Math.PI : a; }; // turned so nobody has to read upside down
 
 export class Atlas {
   constructor(world) {
     const poly = (p, P) => { P.forEach((q, i) => p[i ? 'lineTo' : 'moveTo'](q[0], q[1])); p.closePath(); }, turned = (p, [x, z, w, d, a = 0]) => { const c = Math.cos(a), s = Math.sin(a); poly(p, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => { const l = u * w / 2, f = v * d / 2; return [x + l * c + f * s, z - l * s + f * c]; })); };
-    const P = this.P = {}; for (const k of ['hills', 'estates', 'land', 'yards', 'city', 'shop', 'park', 'sand', 'deck', 'road', 'main', 'lane', 'track', 'pool', 'boats', 'sight']) P[k] = new Path2D();
+    const P = this.P = {}; for (const k of ['hills', 'estates', 'land', 'yards', 'city', 'shop', 'park', 'sand', 'deck', 'road', 'main', 'lane', 'track', 'pool', 'boats', 'sight', 'field', 'apron', 'run', 'lines', 'jets']) P[k] = new Path2D();
     // The hills: from the river to the far side, as far north as they go
     const west = [], east = []; for (let z = -262; z >= -900; z -= 5) { let a = -300, b = 330; while (a > -760 && hillHeight(a, z) > -1.5) a -= 4; while (b < 620 && hillHeight(b, z) > -1.5) b += 4; west.push([Math.max(a, stream(z) + 12), z]); east.push([b, z]); } poly(P.hills, [...west, ...east.reverse()]);
     poly(P.land, COASTS.harbor); poly(P.estates, COASTS.estates); for (const t of world.plots) turned(P.yards, [t.x, t.z, t.w + 3, t.d + 3, t.a]); P.city.rect(-344, -274, 688, 540);
@@ -30,6 +32,9 @@ export class Atlas {
     for (const t of world.plots) if (t.pool) turned(P.pool, [...t.P(-t.side * 3.7, -14.2), 10, 4.6, t.a]);
     for (const o of FLOORS) if (o.x0 < -859 || o.z0 > 226) P.deck.rect(o.x0, o.z0, o.x1 - o.x0, o.z1 - o.z0); P.deck.rect(-9, 258, 18, 134); P.deck.rect(9, 326, 37, 52); for (const r of RAMPS) turned(P.deck, [r.x, r.z, r.w, r.l, r.h]);
     for (const b of world.boatList) if (!b.roam) turned(P.boats, [b.x, b.z, 3, 9, b.a]); for (let z = -262; z > -600; z -= 5) P.track[z === -262 ? 'moveTo' : 'lineTo'](trackX(z), z);
+    // The airport: grass, concrete, taxiways and the runway, and the planes seen from above
+    P.field.rect(296, -184, 48, 444); P.field.rect(FIELD.x0, FIELD.z0, FIELD.x1 - FIELD.x0, FIELD.z1 - FIELD.z0); P.field.rect(FIELD.x1, FIELD.n, FIELD.x2 - FIELD.x1, FIELD.s - FIELD.n); for (const [k, a, b, c, d] of GROUND) if (k !== 'grass') P[k === 'slab' ? 'apron' : 'run'].rect(a, c, b - a, d - c);
+    for (let z = RUN.n + 40; z < RUN.s - 30; z += 34) { P.lines.moveTo(RUN.x, z); P.lines.lineTo(RUN.x, z + 18); } for (const p of PLANES) { const S = SHAPES[p.kind], s = Math.sin(p.a), c = Math.cos(p.a), H = S.L / 2, W = S.span / 2, r = S.w * 1.15, k = S.wing.at(-2); poly(P.jets, [[0, H], [r, H - r * 2], [r, S.wing[1][2]], [W, k[2]], [W, k[2] - k[3]], [r, S.wing[1][2] - S.wing[1][3]], [r * .7, -H * .72], [S.flat[1][0], -H * .9], [S.flat[1][0], -H * .98], [0, -H * .92], [-S.flat[1][0], -H * .98], [-S.flat[1][0], -H * .9], [-r * .7, -H * .72], [-r, S.wing[1][2] - S.wing[1][3]], [-W, k[2] - k[3]], [-W, k[2]], [-r, S.wing[1][2]], [-r, H - r * 2]].map(([l, f]) => [p.x + c * l + s * f, p.z - s * l + c * f])); }
     // Streets, and where their names go
     this.names = []; const long = (n, x0, z0, x1, z1) => { const big = MAIN.has(n), p = big ? P.main : P.road, s = big ? 4 : 0, u = x1 > x0 ? s : 0, v = z1 > z0 ? s : 0; p.moveTo(x0 + u, z0 + v); p.lineTo(x1 - u, z1 - v); }; for (let i = 0; i <= COLS; i++) { long(STREETS[i], nodeX(i), nodeZ(0), nodeX(i), nodeZ(ROWS)); for (let j = 0; j < ROWS; j++) this.names.push({ t: STREETS[i], x: nodeX(i), z: nodeZ(j) + 36, a: -Math.PI / 2, L: 400, odd: i + j & 1 }); } for (let j = 0; j <= ROWS; j++) { long(STREETS[COLS + 1 + j], nodeX(0), nodeZ(j), nodeX(COLS), nodeZ(j)); for (let i = 0; i < COLS; i++) this.names.push({ t: STREETS[COLS + 1 + j], x: nodeX(i) + 36, z: nodeZ(j), a: 0, L: 400, odd: i + j & 1 }); }
     EDGES.forEach(e => { const p = MAIN.has(e.name) ? P.main : e.w < 5 ? P.lane : P.road; for (let i = 0; i < e.n; i++) p[i ? 'lineTo' : 'moveTo'](e.x[i], e.z[i]); if (e.b.end) { p.moveTo(e.b.x + e.b.end * .5, e.b.z); p.arc(e.b.x, e.b.z, e.b.end * .5, 0, 7); } let k = 1; for (let i = 1; i < e.n - 1; i++) if (Math.abs(e.s[i] - e.L / 2) < Math.abs(e.s[k] - e.L / 2)) k = i; this.names.push({ t: e.name, x: e.x[k], z: e.z[k], a: Math.atan2(e.tz[k], e.tx[k]), L: e.L, odd: 0 }); });
@@ -40,8 +45,8 @@ export class Atlas {
   // Everything without letters. The canvas is already set to metres, px is how many of its pixels a metre gets, and u how many make one on the screen
   ground(c, px, T, u, x0, z0, x1, z1) {
     const P = this.P, fill = (p, col) => { c.fillStyle = col; c.fill(p); }, line = (p, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.stroke(p); }, one = u / px, wide = (m, least) => Math.max(m, least * one); c.lineJoin = c.lineCap = 'round'; fill1(c, T.water, x0, z0, x1, z1);
-    line(P.hills, T.sand, 4); line(P.estates, T.sand, 4); fill(P.hills, T.park); fill(P.estates, T.park); fill(P.yards, T.land); line(P.land, T.sand, 5); fill(P.land, T.land); fill(P.city, T.land); fill(P.sand, T.sand); fill(P.shop, T.shop); fill(P.park, T.park); line(P.track, T.pathLine, wide(6, 2.6)); line(P.track, T.path, wide(4.4, 1.4)); line(P.deck, T.deckLine, one); fill(P.deck, T.deck);
-    const R = [[P.lane, T.road, 8.6, 1.6], [P.road, T.road, 12.6, 2], [P.main, T.main, 13.6, 3]]; for (const [p, , w, m] of R) line(p, T.edge, wide(w, m) + 2 * one); for (const [p, col, w, m] of R) line(p, col, wide(w, m)); fill(P.pool, T.water); fill(P.sight, T.wall); if (px / u > .9) fill(P.boats, T.boat);
+    line(P.hills, T.sand, 4); line(P.estates, T.sand, 4); fill(P.hills, T.park); fill(P.estates, T.park); fill(P.yards, T.land); line(P.land, T.sand, 5); fill(P.land, T.land); fill(P.city, T.land); line(P.field, T.sand, 3); fill(P.field, T.park); fill(P.apron, T.land); fill(P.run, T.road); line(P.lines, T.edge, wide(1.6, .8)); fill(P.sand, T.sand); fill(P.shop, T.shop); fill(P.park, T.park); line(P.track, T.pathLine, wide(6, 2.6)); line(P.track, T.path, wide(4.4, 1.4)); line(P.deck, T.deckLine, one); fill(P.deck, T.deck);
+    const R = [[P.lane, T.road, 8.6, 1.6], [P.road, T.road, 12.6, 2], [P.main, T.main, 13.6, 3]]; for (const [p, , w, m] of R) line(p, T.edge, wide(w, m) + 2 * one); for (const [p, col, w, m] of R) line(p, col, wide(w, m)); fill(P.pool, T.water); fill(P.sight, T.wall); if (px / u > .9) fill(P.boats, T.boat); fill(P.jets, T.boat); line(P.jets, T.wall, one);
     if (px / u > .4) { const L = []; for (let a = Math.floor((x0 - 40) / 160); a <= Math.floor((x1 + 40) / 160); a++) for (let b = Math.floor((z0 - 40) / 160); b <= Math.floor((z1 + 40) / 160); b++) { const p = this.blocks.get(`${a},${b}`); if (p) L.push(p); } c.lineJoin = 'miter'; for (const p of L) line(p, T.wall, 2 * one); for (const p of L) fill(p, T.build); }
   }
   // The small map turns all the time, so its ground is kept in square pieces, drawn once. One more is made ready each time while nothing is missing

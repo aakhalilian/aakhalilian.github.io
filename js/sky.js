@@ -55,6 +55,8 @@ export const WEATHER = {
   fog: { label: 'Fog', cloud: .7, rain: 0, snow: 0, fog: .0125, wind: .1, dim: .42 },
   snow: { label: 'Snow', cloud: .85, rain: 0, snow: 1, fog: .0050, wind: .35, dim: .5 },
 };
+// Two roofs that keep rain and snow out. uDry: x from, x to, z from, z to. uDryY: height of the roof in its middle, where that is, and how it curves up
+const DRY = 'uniform vec4 uDry[2]; uniform vec3 uDryY[2]; float open(vec3 p){for(int i=0;i<2;i++){vec4 d=uDry[i]; float k=(p.x-uDryY[i].y)*uDryY[i].z; if(p.x>d.x&&p.x<d.y&&p.z>d.z&&p.z<d.w&&p.y<uDryY[i].x+k*k)return 0.;} return 1.;}';
 export const WEATHER_ORDER = ['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'];
 const PHASES = [['Dawn', 6.4], ['Noon', 12], ['Sunset', 17.6], ['Night', 22]];
 
@@ -192,12 +194,12 @@ export class Sky {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('end', new THREE.BufferAttribute(end, 1));
-    this.rainU = { uTime: surface.uTime, uCam: { value: new THREE.Vector3() }, uWind: surface.uWind, uFall: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uCol: { value: C('#fff') } };
+    this.rainU = { uTime: surface.uTime, uCam: { value: new THREE.Vector3() }, uWind: surface.uWind, uFall: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uCol: { value: C('#fff') }, uDry: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uDryY: { value: [new THREE.Vector3(), new THREE.Vector3()] } };
     this.rain = new THREE.LineSegments(g, new THREE.ShaderMaterial({
       uniforms: this.rainU, transparent: true, depthWrite: false,
-      vertexShader: `attribute float end; uniform float uWind; uniform vec3 uCam,uFall; varying float vA;
+      vertexShader: `${DRY} attribute float end; uniform float uWind; uniform vec3 uCam,uFall; varying float vA;
         void main(){vec3 B=vec3(50.,28.,50.), v=vec3(uWind*5.,-30.,uWind*2.);
-        vec3 r=mod(position+uFall-uCam,B)-B*.5; r-=v*end*.022; vA=(1.-end)*smoothstep(25.,12.,length(r.xz));
+        vec3 r=mod(position+uFall-uCam,B)-B*.5; r-=v*end*.022; vA=(1.-end)*smoothstep(25.,12.,length(r.xz))*open(uCam+r);
         gl_Position=projectionMatrix*viewMatrix*vec4(uCam+r,1.);}`,
       fragmentShader: '#include <clipping_planes_pars_fragment>\nvarying float vA; uniform float uAmt; uniform vec3 uCol; void main(){gl_FragColor=vec4(uCol,vA*uAmt*.5); gG=vec4(0.);}',
     }));
@@ -211,9 +213,9 @@ export class Sky {
     this.snowU = { ...this.rainU, uFall: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uPx: { value: 1 } };
     this.flakes = new THREE.Points(g, new THREE.ShaderMaterial({
       uniforms: this.snowU, transparent: true, depthWrite: false,
-      vertexShader: `uniform float uTime,uPx; uniform vec3 uCam,uFall; varying float vA;
+      vertexShader: `${DRY} uniform float uTime,uPx; uniform vec3 uCam,uFall; varying float vA;
         void main(){vec3 B=vec3(60.,30.,60.); vec3 p=position+uFall+vec3(sin(uTime+position.y*3.),0.,cos(uTime*.8+position.x*3.))*.5;
-        vec3 r=mod(p-uCam,B)-B*.5; vec4 mv=viewMatrix*vec4(uCam+r,1.); vA=smoothstep(30.,16.,length(r))*smoothstep(.5,2.5,-mv.z);
+        vec3 r=mod(p-uCam,B)-B*.5; vec4 mv=viewMatrix*vec4(uCam+r,1.); vA=smoothstep(30.,16.,length(r))*smoothstep(.5,2.5,-mv.z)*open(uCam+r);
         gl_Position=projectionMatrix*mv; gl_PointSize=min(uPx*70./max(-mv.z,1.),14.);}`,
       fragmentShader: '#include <clipping_planes_pars_fragment>\nvarying float vA; uniform float uAmt; uniform vec3 uCol; void main(){gG=vec4(0.); float d=length(gl_PointCoord-.5); gl_FragColor=vec4(uCol,smoothstep(.5,.12,d)*vA*uAmt);}',
     }));

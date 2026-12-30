@@ -14,7 +14,8 @@ import { gloss } from './boats.js';
 import { Estates } from './estates.js';
 import { Gardens } from './gardens.js';
 import { Plaza } from './plaza.js';
-import { landHeight, makeLand, EDGES, inHarbor, inEstates, street as landStreet, hit, FIELDS, FLOORS } from './land.js';
+import { Airport } from './airport.js';
+import { landHeight, makeLand, EDGES, inHarbor, inEstates, inField, street as landStreet, hit, FIELDS, FLOORS } from './land.js';
 
 export const PITCH = 72, HALF = 8, COLS = 8, ROWS = 7, X0 = -288, Z0 = -252;
 export const nodeX = i => X0 + i * PITCH, nodeZ = j => Z0 + j * PITCH;
@@ -77,6 +78,7 @@ export function zone(i, j) {
 export function district(x, z) {
   if (inSquare(x, z)) return 'Runtime Square'; if (Math.abs(z + 252) < 12 && x > -446 && x < -300) return 'Breakpoint Bridge';
   if (x < -440 && inHarbor(x, z)) return z < -500 && x < -850 ? 'Cape Heartbeat' : x < -861 ? 'Port Forward Marina' : 'Upstream Harbor'; if (x < -346) return 'The Mainstream';
+  if (x > 296 && z > -186 && z < 260 || inField(x, z)) return 'CD International';
   if (x > 296 && x < 350 && z < -186 && z > -274) return 'Shell Script Plaza';
   if (inEstates(x, z) && (x > 344 || x - 190 > (z + 330) * .1)) return 'Root Access Estates';
   if (z < -274) return 'The Greenfield';
@@ -206,7 +208,7 @@ export class World {
   async build(breathe) {
     this.D = {}; this.LOTS = LOTS; this.surveyHarbor(); this.surveyEstates(); makeLand(); PAVED.push((x, z, y) => { if (inHarbor(x, z)) { if (y < -.4) return 'wood'; if (z > 228 || Math.hypot(x + 629, z + 140) < 6.4) return 'hard'; const F = FIELDS.harbor, i = Math.round((x - F.x0) / 2), j = Math.round((z - F.z0) / 2); return z > -300 && F.near[j * F.nx + i] < 17 ? 'hard' : FLOORS.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.at(x, z) !== null) ? 'hard' : null; } return inEstates(x, z) && FLOORS.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.at(x, z) !== null) ? 'hard' : null; }); await breathe(); this.ground(); this.roads(); await breathe(); this.streets(); await breathe();
     for (let i = 0; i < COLS; i++) { for (let j = 0; j < ROWS; j++) this.block(i, j); await breathe(); }
-    for (const step of [this.beach, this.promenade, this.docks, this.hills, this.ramps, this.strings, this.harbor, this.plaza, this.estates, this.poolWater]) { step.call(this); await breathe(); } await this.finish(breathe);
+    for (const step of [this.beach, this.promenade, this.hills, this.ramps, this.strings, this.harbor, this.plaza, this.estates, this.airport, this.poolWater]) { step.call(this); await breathe(); } await this.finish(breathe);
     for (const step of [this.plants, this.lampposts, this.makeProps, this.launch, this.pier]) { await breathe(); step.call(this); } nightlife(this); this.bridge.finish(); await breathe();
   }
   get names() { return STREETS; }
@@ -219,8 +221,8 @@ export class World {
     this.meadowMat = weatherproof(new THREE.MeshStandardMaterial({ roughness: 1 }), { head: N.TRACK_GLSL, extra: N.MEADOW, key: 'meadow' }); this.meadowMat.defines.UNDERFOOT = ''; // all of it is ground, however steep: see the shadows in sky.js
     const road = new THREE.Mesh(new THREE.PlaneGeometry(592, 520).rotateX(-Math.PI / 2), asphalt); road.receiveShadow = true; this.scene.add(road);
     const strip = (x0, x1, z0, z1, col) => roof.top((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, z1 - z0, col);
-    strip(-344, -296, -260, 260, '#7d8a4c'); strip(296, 344, -260, 260, '#8d9094'); strip(-344, 344, -274, -260, '#7f8c48'); // edge to edge: sheets that overlap at the same height flicker
-    for (const [x, a, b] of [[-344, -276, -262], [-344, -242, 264], [344, -188, 264]]) roof.box(x + Math.sign(x) * .4, -7, (a + b) / 2, 1.2, 7.35, b - a, '#77716a'); // with gaps for the bridge and the road along the shore
+    strip(-344, -296, -260, 260, '#7d8a4c'); strip(296, 344, -260, -184, '#8d9094'); strip(-344, 344, -274, -260, '#7f8c48'); // edge to edge: sheets that overlap at the same height flicker
+    for (const [x, a, b] of [[-344, -276, -262], [-344, -242, 264], [344, -188, -184]]) roof.box(x + Math.sign(x) * .4, -7, (a + b) / 2, 1.2, 7.35, b - a, '#77716a'); // with gaps for the bridge and the road along the shore
     // sand, then a slope down into the water
     const sand = new THREE.PlaneGeometry(688, 96, 172, 48).rotateX(-Math.PI / 2).translate(0, 0, 308), P = sand.attributes.position;
     for (let i = 0; i < P.count; i++) P.setY(i, P.getZ(i) > 260 ? Math.max(-7, Math.min(0, shore(P.getX(i), P.getZ(i)))) : 0);
@@ -427,11 +429,6 @@ export class World {
     for (const x of [-250, -178, -66, 66, 150, 222]) { this.props.push({ t: 'shower', x, z: 271.5, a: 0 }); this.props.push({ t: 'scope', x: x + 14, z: 270, a: 0 }); this.props.push({ t: 'bench', x: x + 18, z: 270, a: 0 }); } for (const x of [-150, -40, 104, 190]) this.props.push({ t: 'cart', x, z: 271, a: Math.PI });
   }
 
-  docks() {
-    const { roof } = this.B;
-    for (let z = -168; z < 250; z += 18) roof.box(342.6, 0, z, .8, .8, .8, '#e0b23a');
-  }
-
   ramps() {
     for (const r of RAMPS) {
       const g = new THREE.BufferGeometry(), W = r.w / 2, L = r.l / 2, H = r.y;
@@ -507,7 +504,7 @@ export class World {
     this.putBoards();
     const std = o => weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }));
     this.mat = { roof: std({ roughness: .88 }), boat: gloss(std({ roughness: .42, emissive: '#ffcf8a', emissiveIntensity: 0 })), pave: std({ roughness: .9, map: T.paving() }), mark: std({ roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
-    this.dusk.push(this.mat.boat);
+    this.dusk.push(this.mat.boat); this.airportPaint(std);
     for (const [i, s] of this.styles.entries()) { this.mat[s] = rooms(weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...T.facade(s, 40 + i), roughness: 1, metalness: s === 'glass' ? .25 : 0, emissive: '#fff', emissiveIntensity: 0 }), { key: 'rooms' })); this.lit.push(this.mat[s]); await breathe(); }
     this.mat.shop = new THREE.MeshStandardMaterial({ ...S.frontAtlas(), roughness: .5, emissive: '#fff', emissiveIntensity: 0 }); this.lit.push(this.mat.shop); await breathe();
     this.mat.signs = new THREE.MeshBasicMaterial({ map: S.signAtlas() }); await breathe(); this.mat.ads = S.screenMaterial(S.adAtlas(this.lite), surface.uTime); await breathe(); this.mat.tube = new THREE.MeshBasicMaterial({ vertexColors: true }); this.mat.tick = new THREE.MeshBasicMaterial({ map: S.ticker() }); this.mat.marq = new THREE.MeshBasicMaterial({ map: S.marquees() }); this.mat.names = new THREE.MeshStandardMaterial({ map: T.streetNames(STREETS), roughness: .5 }); this.neon.push(this.mat.signs);
@@ -585,7 +582,7 @@ export class World {
 
   makeProps() {
     for (const s of this.stops) if (s.spot) for (const k of [-3.6, 3.6]) this.props.push({ t: 'cone', x: s.spot.x + (s.spot.dx ? s.spot.dx * 1.4 : k), z: s.spot.z + (s.spot.dz ? s.spot.dz * 1.4 : k) });
-    for (let k = 0; k < 26; k++) this.props.push({ t: 'crate', x: 306 + this.r() * 28, z: 84 + this.r() * 140 });
+    for (let k = 0; k < 26; k++) this.props.push({ t: 'crate', x: 456 + this.r() * 22, z: -178 + this.r() * 12 }); // in front of the cargo shed
     for (const r of RAMPS) for (const s of [-1, 1]) this.props.push({ t: 'cone', x: r.x - Math.sin(r.h) * 9 + Math.cos(r.h) * s * 4.6, z: r.z - Math.cos(r.h) * 9 + Math.sin(r.h) * s * 4.6 });
     const g = { meter: new Builder(), bench: new Builder(), cafe: new Builder(), cafeb: new Builder(), mail: new Builder(), psign: new Builder(), bin: new Builder(), hydrant: new Builder(), news: new Builder(), cone: new Builder(), crate: new Builder(), vending: new Builder(), atm: new Builder(), phone: new Builder(), cart: new Builder(), shower: new Builder(), scope: new Builder(), arcade: new Builder(), lounger: new Builder(), cooler: new Builder(), surf0: new Builder(), surf1: new Builder(), para0: new Builder(), para1: new Builder(), para2: new Builder(), para3: new Builder() };
     this.gadgets(g);
@@ -660,4 +657,4 @@ export class World {
     const set = (m, on) => this.mat[m].color.copy(this.mat[m].userData.c).multiplyScalar(on ? 1.5 + L * 1.6 : .1); set('nsG', ns); set('nsR', !ns); set('ewG', ew); set('ewR', !ew);
   }
 }
-Object.assign(World.prototype, City, Streets, Lots, Gardens, Harbor, Estates, Plaza, { Builder });
+Object.assign(World.prototype, City, Streets, Lots, Gardens, Harbor, Estates, Plaza, Airport, { Builder });

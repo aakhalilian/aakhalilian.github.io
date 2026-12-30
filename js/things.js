@@ -20,6 +20,8 @@ export const KINDS = {
   meter: { reach: 1.35, label: 'Feed the meter', high: 1.75, use: g => { beep(g, 1200, .05); say(g, pick(['Two more hours. Nobody was checking.', 'The meter says thank you. In hex.', 'Paid. This may be the only car park with good manners.'])); } },
   cart: { reach: 2.1, label: 'Order something', high: 2.7, use: g => { beep(g, 700); say(g, pick(['One hot dog. Extra async sauce.', 'A pretzel with infinite loops.', 'Fresh lemonade, squeezed on demand.', 'The special is always the same. They call it a constant.'])); } },
   shower: { reach: 1.8, label: 'Rinse off the sand', high: 2.5, use: (g, t) => { t.on = 3; g.sound.burst(.12, 2600, 2.6, 'highpass'); say(g, 'Sand removed. Mostly.'); } },
+  checkin: { reach: 1.7, label: 'Check in', high: 1.9, use: g => { beep(g, 900, .05); say(g, pick(['Checked in. Please write a meaningful commit message', 'Seat 0A. We count from zero', 'Your bag is over the limit: 512 dependencies', 'Boarding pass printed. It expires in 60 seconds, like every token', 'You have been upgraded to the latest major version. Some things may break'])); } },
+  flights: { reach: 3, label: 'Read the flight board', high: 2.4, use: g => say(g, pick(['NUL 404 to Not Found: lost. As expected', 'FRI 500 to Production: cancelled. Nobody flies there on a Friday', 'REL 2.0 from Next Quarter: delayed until next quarter', 'DNS 053: propagating. Allow up to 48 hours'])) },
   scope: { reach: 1.7, label: 'Look through the telescope', high: 1.9, use: (g, t) => g.look_through(t) },
   arcade: { reach: 1.6, label: 'Play Reaction Time', high: 2.2, use: (g, t) => g.things.arcade(t) },
 };

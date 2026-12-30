@@ -155,7 +155,7 @@ export const Harbor = {
   anchorage() {
     const r = rng(77), R = this.B.roof, kinds = ['sloop', 'yawl', 'sloop', 'cruiser', 'yawl', 'runabout', 'sloop', 'cruiser', 'sloop', 'yacht', 'yawl', 'dinghy'], wind = -.64, lie = []; let n = 0;
     const deep = (x, z, m) => [0, 1, 2, 3, 4, 5, 6, 7].every(i => groundHeight(x + Math.sin(i * .785) * m, z + Math.cos(i * .785) * m) < -2.9), drop = (t, x, z, a, k, party) => { this.moor(t, x, z, a, k); const b = this.boatList.at(-1); b.anchor = true; b.party = party; lie.push([x, z]); };
-    for (const [cx, cz, rx, rz, many] of [[-196, 392, 118, 38, 15], [196, 392, 104, 34, 11], [-716, 330, 70, 26, 8], [505, -110, 66, 62, 8], [-1096, 70, 26, 96, 8], [470, 200, 30, 60, 4]]) for (let i = 0, got = 0; got < many && i < many * 30; i++) {
+    for (const [cx, cz, rx, rz, many] of [[-196, 392, 118, 38, 15], [196, 392, 104, 34, 11], [-716, 330, 70, 26, 8], [552, -238, 34, 11, 4], [-1096, 70, 26, 96, 8], [500, 362, 44, 24, 7]]) for (let i = 0, got = 0; got < many && i < many * 30; i++) {
       const a = r() * 6.283, d = Math.sqrt(r()), x = cx + Math.cos(a) * d * rx, z = cz + Math.sin(a) * d * rz, t = kinds[n % kinds.length], L = BOATS[t].L, h = wind + (r() - .5) * .3; if (!deep(x, z, L / 2 + 5) || lie.some(q => Math.hypot(q[0] - x, q[1] - z) < 23) || Math.abs(x) < 60 && z < 420) continue; got++; n++; drop(t, x, z, h, (r() * 3) | 0, r() < .55 ? 1 + (r() * 3 | 0) : 0);
       const o = L / 2 + 2.4, X = x + Math.sin(h) * o, Z = z + Math.cos(h) * o; this.later(X, LEVEL, Z, 0, () => { R.geo(at(new THREE.SphereGeometry(.34, 10, 8), 0, .12, 0), n % 2 ? '#e8602a' : '#f4f1ea'); R.geo(at(new THREE.CylinderGeometry(.35, .35, .1, 10), 0, .1, 0), '#24508f'); });
     }

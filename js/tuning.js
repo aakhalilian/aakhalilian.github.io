@@ -79,6 +79,10 @@ CRAFT.tug = { ...CRAFT.trawler, name: 'Pull Request', top: 8, pow: 2.2, turn: .6
 // dock: people on each dock. wakes, long: how many wakes are drawn and how many pieces they have, reach: up to what distance
 export const AFLOAT = { cruise: .62, about: 9, greet: 9, patience: 40, dock: 4, wakes: 14, long: 18, reach: 260 };
 
+// The airport. taxi, land and lift: how fast a plane rolls to its place, comes down and leaves the ground (m/s). from: how far south it appears, touch: where the wheels come down
+// loud: how far off its engines are half as loud (metres). call: seconds between announcements in the terminal
+export const AIRPORT = { taxi: 10, land: 62, lift: 62, from: 2700, touch: 330, loud: 75, call: [32, 60] };
+
 // Breakpoint Bridge. angle: how far the two leaves open, leaf: how long each is, warn, gates and move: seconds for the bells, the gates and the leaves, call: how far off a boat asks for it to open,
 // from: how far away boats start, speed: how fast they go, every: seconds between boats
 export const BRIDGE = { angle: .62, leaf: 20, warn: 3, gates: 2.2, move: 6, call: 105, from: 620, speed: 6.5, every: [70, 130] };

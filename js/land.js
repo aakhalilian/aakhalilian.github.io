@@ -19,7 +19,11 @@ function smooth(P, step, closed) {
   }
   if (!closed) out.push([...P[n - 1]]); return out;
 }
-export const COASTS = { harbor: smooth(HARBOR_COAST, 4, true), estates: smooth(ESTATE_COAST, 4, true) };
+// The airport stands on new land in the sea, with straight walls all round: a broad part by the city and a long one for the runway
+export const FIELD = { x0: 344, x1: 650, x2: 805, z0: -184, z1: 262, n: -380, s: 500 };
+const FIELD_COAST = [[344, -184], [650, -184], [650, -380], [805, -380], [805, 500], [650, 500], [650, 262], [344, 262]].flatMap(([x, z], i, P) => { const [a, b] = P[(i + 1) % P.length], n = i === 7 ? 1 : Math.round(Math.hypot(a - x, b - z) / 10); return Array.from({ length: n }, (_, k) => [mix(x, a, k / n), mix(z, b, k / n), 0]); });
+export const inField = (x, z) => x >= 344 && x <= 805 && (x < 650 ? z >= -184 && z <= 262 : z >= -380 && z <= 500);
+export const COASTS = { harbor: smooth(HARBOR_COAST, 4, true), estates: smooth(ESTATE_COAST, 4, true), airport: FIELD_COAST };
 
 /* ---------- how high the land wants to be ---------- */
 const harborRise = z => z < -230 ? mix(1, .42, S(-270, -450, z)) : 1 - S(-90, 178, z);
@@ -44,10 +48,11 @@ export const NODES = {
   n1: at(-690, -446, 13), n2: at(-790, -484, 12), n3: at(-848, -430, 8), n4: { ...at(-893, -548, 12), end: 12 },
   g1: es(316, -334, 4), w1: es(234, -374, 9), w2: es(176, -446, 18), w3: es(222, -528, 20), w4: es(318, -520, 17), w5: es(330, -424, 11),
   k1: es(404, -330, 4), k2: es(500, -366, 5.5), k3: es(574, -452, 7), k4: es(532, -548, 10), k5: es(424, -548, 14.5),
+  t1: at(350, -108, .08), t2: at(380, -108, .08), t3: at(380, 180, .08), t4: at(350, 180, .08), // round the terminal
   u1: { ...es(196, -314, 8), end: 11 }, u2: { ...es(592, -530, 6), end: 11 }, u3: { ...es(392, -474, 12), end: 11 }, u4: { ...es(262, -458, 15.5), end: 11 },
 };
 // Streets: from, to, points on the way ([x, z] or [x, z, height]), and what kind of street it is
-const HILL = { w: 6.2, walk: 3.2, lane: 2.6, cross: true }, LANE = { w: 4.3, walk: 1.7, lane: 2.1, estate: true }, ROAD = { w: 5, walk: 0, lane: 2.4 };
+const HILL = { w: 6.2, walk: 3.2, lane: 2.6, cross: true }, LANE = { w: 4.3, walk: 1.7, lane: 2.1, estate: true }, ROAD = { w: 5, walk: 0, lane: 2.4 }, AIR = { w: 6.2, walk: 3.2, lane: 2.6, air: true };
 const crooked = [0, 1, 2, 3].flatMap(k => [[-766 - k * 18, -160 + (k % 2 ? 10.5 : -10.5)]]);
 const PLAN = [
   // Avenues, from the canal to the marina
@@ -70,6 +75,8 @@ const PLAN = [
   ['g1', 'w1', [[284, -366]], LANE, 'Sudo Ln'], ['w1', 'w2', [[196, -398]], LANE, 'Sudo Ln'], ['w2', 'w3', [[182, -492]], LANE, 'Sudo Ln'], ['w3', 'w4', [[270, -540]], LANE, 'Privilege Way'], ['w4', 'w5', [[340, -470]], LANE, 'Root Access Dr'], ['g1', 'w5', [[336, -376]], LANE, 'Root Access Dr'],
   ['g1', 'k1', [[360, -342]], LANE, 'Superuser Dr'], ['k1', 'k2', [[452, -332]], LANE, 'Superuser Dr'], ['k2', 'k3', [[548, -398]], LANE, 'Superuser Dr'], ['k3', 'k4', [[570, -508]], LANE, 'Superuser Dr'], ['k4', 'k5', [[480, -568]], LANE, 'Privilege Way'], ['k5', 'w4', [[368, -532]], LANE, 'Privilege Way'], ['w5', 'k2', [[388, -412], [440, -398], [478, -392]], LANE, 'Homedir Way'],
   ['w1', 'u1', [[224, -340]], { ...LANE, quiet: true }, 'Chmod Ct'], ['k4', 'u2', [[566, -546]], { ...LANE, quiet: true }, 'Admin Ct'], ['w5', 'u3', [[364, -440]], { ...LANE, quiet: true }, 'Shell Ct'], ['w2', 'u4', [[220, -452]], { ...LANE, quiet: true }, 'Dotfile Ct'],
+  // The airport: arrivals on the ground, departures one floor up, so the road climbs a ramp and comes down again
+  ['8,2', 't1', [[304, -108, .08]], AIR, 'Terminal Dr'], ['t1', 't2', [], AIR, 'Terminal Dr'], ['t1', 't4', [], AIR, 'Inbound Rd'], ['t2', 't3', [[380, -90, .08], [380, -36, 5.5], [380, 108, 5.5], [380, 162, .08]], AIR, 'Outbound Rd'], ['t4', 't3', [], AIR, 'Terminal Dr'], ['8,6', 't4', [[304, 180, .08]], AIR, 'Terminal Dr'],
   // The ways in from the city. '0,0' is a corner of the city's own grid
   ['0,0', 'a6', [[-342, -252, 2.3], [-364, -252, 3.8], [-424, -252, 3.8], [-446, -252, 4]], { w: 6.2, walk: 2.4, lane: 2.6, bridge: true }, 'Breakpoint Bridge'],
   ['8,0', 'g1', [[288, -286, .8], [300, -312, 2.4]], { ...LANE, w: 5, lane: 2.4 }, 'Root Access Dr'], ['8,1', 'k1', [[318, -181, .1], [350, -205, .8], [380, -254, 2.2], [396, -296, 3.4]], { ...LANE, w: 5, lane: 2.4 }, 'Shoreline Dr'],
@@ -80,7 +87,7 @@ for (const k in NODES) Object.assign(NODES[k], { key: k, arms: [] });
 
 // Every street becomes a row of points about 3 m apart: x, z, height, the way it runs and the distance from its start
 export const EDGES = PLAN.map(([a, b, via, o, name], id) => {
-  const A = NODES[a], B = NODES[b], first = via[0] || [B.x, B.z], last = via[via.length - 1] || [A.x, A.z], off = (n, q, d) => { const l = Math.hypot(q[0] - n.x, q[1] - n.z); return [n.x + (q[0] - n.x) / l * d, n.z + (q[1] - n.z) / l * d]; }, run = o.crooked ? 9 : Math.min(15, Math.hypot(first[0] - A.x, first[1] - A.z) * .6), run2 = o.crooked ? 9 : Math.min(15, Math.hypot(last[0] - B.x, last[1] - B.z) * .6);
+  const A = NODES[a], B = NODES[b], first = via[0] || [B.x, B.z], last = via[via.length - 1] || [A.x, A.z], off = (n, q, d) => { const l = Math.hypot(q[0] - n.x, q[1] - n.z); return [n.x + (q[0] - n.x) / l * d, n.z + (q[1] - n.z) / l * d]; }, part = via.length ? .6 : .4, run = o.crooked ? 9 : Math.min(15, Math.hypot(first[0] - A.x, first[1] - A.z) * part), run2 = o.crooked ? 9 : Math.min(15, Math.hypot(last[0] - B.x, last[1] - B.z) * part);
   const line = smooth([[A.x, A.z], off(A, first, run), ...via.map(v => [v[0], v[1]]), off(B, last, run2), [B.x, B.z]], o.crooked ? 1.5 : 3), n = line.length, s = new Float32Array(n), h = new Float32Array(n); for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
   // Flat where streets meet, an even slope in between, and rounded where one becomes the other
   const L = s[n - 1], flat = Math.min(13, L * .2), knots = [[0, A.h], [flat, A.h]]; for (const v of via) if (v[2] !== undefined) { let k = 0; for (let i = 0; i < n; i++) if (Math.hypot(line[i][0] - v[0], line[i][1] - v[1]) < Math.hypot(line[k][0] - v[0], line[k][1] - v[1])) k = i; knots.push([s[k], v[2]]); } knots.push([L - flat, B.h], [L, B.h]);
@@ -177,5 +184,5 @@ export function landHeight(x, z) {
   if (x > -298 && x < 283 && z > -262) return null; // the city, most of the time
   const f = floors.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); if (f) for (const o of f) if (x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1) { const y = o.at(x, z); if (y !== null) return y; }
   if (street(x, z) && !(Math.abs(x) < 296 && z > -260)) return hit.h + (hit.walk ? KERB : 0);
-  if (inHarbor(x, z)) return z > 240 || x < -440 && x > -970 ? z > 240 ? DEEP : read(FIELDS.harbor, x, z) : DEEP; if (inEstates(x, z)) return read(FIELDS.estates, x, z); return null;
+  if (inField(x, z)) return 0; if (inHarbor(x, z)) return z > 240 || x < -440 && x > -970 ? z > 240 ? DEEP : read(FIELDS.harbor, x, z) : DEEP; if (inEstates(x, z)) return read(FIELDS.estates, x, z); return null;
 }

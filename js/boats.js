@@ -10,7 +10,7 @@ let fine = true;
 
 /* ---------- skins ---------- */
 // Rows of points become one smooth surface. paint(i, j) names the colour of a piece, or nothing for a hole
-function skin(b, rows, paint, flip = false, mid = false) {
+export function skin(b, rows, paint, flip = false, mid = false) {
   const I = rows.length, J = rows[0].length, N = rows.map(r => r.map(() => [0, 0, 0])), s = flip ? -1 : 1;
   for (let i = 0; i < I - 1; i++) for (let j = 0; j < J - 1; j++) { const a = rows[i][j], p = rows[i][j + 1], c = rows[i + 1][j + 1], d = rows[i + 1][j], ux = p[0] - d[0], uy = p[1] - d[1], uz = p[2] - d[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], n = [s * (uy * vz - uz * vy), s * (uz * vx - ux * vz), s * (ux * vy - uy * vx)]; for (const q of [N[i][j], N[i][j + 1], N[i + 1][j + 1], N[i + 1][j]]) for (let k = 0; k < 3; k++) q[k] += n[k]; }
   for (let i = 0; i < I; i++) for (let j = 0; j < J; j++) { const n = N[i][j]; if (mid && Math.abs(rows[i][j][0] - mid.x) < 1e-4) n[0] = 0; const l = Math.hypot(...n); if (l < 1e-9) { n[0] = 0; n[1] = 1; n[2] = 0; } else for (let k = 0; k < 3; k++) n[k] /= l; }
@@ -22,7 +22,7 @@ const both = (b, rows, paint, flip = false, ox = 0, smooth = false) => { const m
 function flat(b, p, dir, col) { const u = [0, 1, 2].map(k => p[2][k] - p[0][k]), v = [0, 1, 2].map(k => p[3][k] - p[1][k]), d = (u[1] * v[2] - u[2] * v[1]) * dir[0] + (u[2] * v[0] - u[0] * v[2]) * dir[1] + (u[0] * v[1] - u[1] * v[0]) * dir[2], l = Math.hypot(...dir), q = d < 0 ? [p[0], p[3], p[2], p[1]] : p; b.quad(...q, dir.map(k => k / l), [0, 0, 1, 1], hue(col)); }
 const wall = (b, w, y0, y1, z, way, col, x = 0) => flat(b, [[x - w, y0, z], [x + w, y0, z], [x + w, y1, z], [x - w, y1, z]], [0, 0, way], col);
 // A pipe through any number of points
-function pipe(b, P, r, col, n = fine ? 6 : 3) {
+export function pipe(b, P, r, col, n = fine ? 6 : 3) {
   const rows = P.map((p, i) => { const a = P[Math.max(0, i - 1)], c = P[Math.min(P.length - 1, i + 1)], d = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], l = Math.hypot(...d) || 1; d.forEach((v, k) => { d[k] = v / l; }); const h = Math.abs(d[1]) > .9 ? [1, 0, 0] : [0, 1, 0], u = [d[1] * h[2] - d[2] * h[1], d[2] * h[0] - d[0] * h[2], d[0] * h[1] - d[1] * h[0]], m = Math.hypot(...u); u.forEach((v, k) => { u[k] = v / m; }); const v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]], R = typeof r === 'function' ? r(i / (P.length - 1)) : r; return Array.from({ length: n + 1 }, (_, k) => { const q = k / n * TAU, s = Math.sin(q) * R, e = Math.cos(q) * R; return [p[0] + u[0] * s + v[0] * e, p[1] + u[1] * s + v[1] * e, p[2] + u[2] * s + v[2] * e]; }); }); skin(b, rows, col);
 }
 const pole = (b, x, y, z, h, r, c) => pipe(b, [[x, y, z], [x, y + h, z]], r, c);

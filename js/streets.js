@@ -102,11 +102,12 @@ export const Streets = {
     };
     make(FIELDS.harbor, () => true); make(FIELDS.estates, (x, z) => z < -274 || x > 344);
     // Quay walls: stone down into the water, with an edge you can see
-    for (const k in COASTS) { const P = COASTS[k], n = P.length; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; if (a[2] > 1 || b[2] > 1) continue; const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l, y = x => (landHeight(x[0] + nx * 4, x[1] + nz * 4) ?? 0), ya = y(a), yb = y(b); this.quay(a, b, ya, yb, nx, nz, k); } }
+    for (const k in COASTS) { const P = COASTS[k], n = P.length; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; if (a[2] > 1 || b[2] > 1 || k === 'airport' && a[0] < 345 && b[0] < 345) continue; const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l, y = x => (landHeight(x[0] + nx * 4, x[1] + nz * 4) ?? 0), ya = y(a), yb = y(b); this.quay(a, b, ya, yb, nx, nz, k); } }
   },
   quay(a, b, ya, yb, nx, nz, land) {
     const p = this.B.pave, o = 1.1, up = .32; this.curtain(p, [[b[0], yb + up, b[1]], [a[0], ya + up, a[1]]], 9, '#8f887c'); this.curtain(p, [[a[0] + nx * o, ya + up, a[1] + nz * o], [b[0] + nx * o, yb + up, b[1] + nz * o]], up + .4, '#a9a297');
     this.sheet(p, [[a[0], ya + up, a[1]], [b[0], yb + up, b[1]], [b[0] + nx * o, yb + up, b[1] + nz * o], [a[0] + nx * o, ya + up, a[1] + nz * o]], '#b7b0a3');
+    if (land === 'airport') return;
     // Paving from the wall to the street behind it, laid over the ground in rows
     const reach = p => { for (let i = 5; i < 22; i += .4) if (street(p[0] + nx * i, p[1] + nz * i)) return i + .5; return 8; }, A = reach(a), B = reach(b), rows = [o, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22], at = (p, y, R, d) => { const u = Math.min(d, R), x = p[0] + nx * u, z = p[1] + nz * u; return [x, u <= 4 ? y + .04 : field2(FIELDS[land], x, z) + .04, z]; };
     for (let i = 1; i < rows.length && rows[i - 1] < Math.max(A, B); i++) this.sheet(p, [at(a, ya, A, rows[i - 1]), at(b, yb, B, rows[i - 1]), at(b, yb, B, rows[i]), at(a, ya, A, rows[i])], '#c4bba8');
