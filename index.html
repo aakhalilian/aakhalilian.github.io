@@ -1,17 +1,130 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <script src="https://cdn.jsdelivr.net/npm/zone.js@0.11.3/dist/zone.min.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>aakhalilian</title>
+<meta name="description" content="Drive around Costa Commit, a small open-world city where every stop is one of my projects. Or read them as a plain list.">
+<meta name="theme-color" content="#14181b">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2300694e'/><rect x='2.5' y='2.5' width='27' height='27' rx='5' fill='none' stroke='white' stroke-width='1.6'/><path d='M16 7v18M9 14l7-7 7 7' fill='none' stroke='white' stroke-width='3.6'/></svg>">
+<link rel="preload" href="lib/overpass.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
 </head>
-<body>
-<main></main>
-<script>
-    import("https://cdn.jsdelivr.net/npm/@fusionize/fusionize-starter@1.1.1/index.min.js").then(module => {
-        module.start();
-    });
-</script>
+<body data-view="title">
+
+<canvas id="view" aria-label="The city of Costa Commit, a 3D driving game" tabindex="-1"></canvas>
+<div id="fade" aria-hidden="true"></div>
+
+<main id="title">
+  <h1 data-site="name">aakhalilian</h1>
+  <p class="lede">My projects are parked around a small city. Drive to them, or read them as a list.</p>
+  <div class="actions">
+    <button id="play" class="btn primary" disabled>Building the city…</button>
+    <button id="show-list" class="btn">Just show me the list</button>
+  </div>
+  <p class="hint keys-only"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to drive, <kbd>F</kbd> to get out, <kbd>E</kbd> to open a stop</p>
+</main>
+
+<div id="hud" hidden>
+  <nav class="tools" aria-label="Game controls">
+    <button data-do="map">Map <kbd>M</kbd></button>
+    <button data-do="list">Projects <kbd>L</kbd></button>
+    <button data-do="time">Time <kbd>T</kbd></button>
+    <button data-do="weather">Weather <kbd>Y</kbd></button>
+    <button data-do="radio">Radio <kbd>Q</kbd></button>
+    <button data-do="mute" aria-pressed="true">Sound <kbd>N</kbd></button>
+    <button data-do="graphics" class="wide">Graphics <kbd>G</kbd></button>
+    <button data-do="help" class="wide">Help <kbd>?</kbd></button>
+  </nav>
+  <div id="guide" class="sign" hidden>
+    <span class="tab" id="g-tab"></span>
+    <svg id="g-arrow" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 34 19h-9v17H15V19H6z" fill="currentColor"/></svg>
+    <span class="g-text"><b id="g-name"></b><span id="g-dist"></span></span>
+  </div>
+  <div class="status">
+    <div id="stars" role="img"></div>
+    <div id="clock"></div>
+    <div id="weather"></div>
+    <div id="count"></div>
+    <div id="wanted" hidden><b></b><span></span></div>
+  </div>
+  <div class="corner">
+    <canvas id="mini" width="440" height="300" aria-hidden="true"></canvas>
+    <div id="district"></div>
+  </div>
+  <div id="speed"><b id="kmh">0</b> km/h<span id="carname"></span>
+    <div id="m-wear" class="meter" hidden><span></span><i><i></i></i></div><div id="m-nitro" class="meter" hidden><span></span><i><i></i></i></div>
+  </div>
+  <div id="alert" role="status"></div>
+  <aside id="tip" role="status"><i aria-hidden="true">i</i><span class="tip-keys"></span><p></p><button aria-label="Close this hint">×</button></aside>
+  <button id="prompt" hidden></button>
+  <section id="talk" aria-label="Conversation" hidden>
+    <div class="t-head"><b class="t-name"></b><span class="t-job"></span></div>
+    <div class="t-log" hidden></div>
+    <p class="t-you" hidden></p>
+    <p class="t-them" aria-live="polite"></p>
+    <div class="t-pick">
+      <button data-say="greet"><kbd>1</kbd>Greet</button>
+      <button data-say="ask"><kbd>2</kbd>Ask a question</button>
+      <button data-say="bye"><kbd>Esc</kbd>Walk away</button>
+    </div>
+    <form class="t-form" hidden><label class="t-key" for="t-input"><kbd>3</kbd></label><input id="t-input" type="text" maxlength="140" autocomplete="off" enterkeyhint="send" placeholder="Ask your own question" aria-label="Ask your own question"><button type="submit">Send</button></form>
+    <button class="t-model" data-say="model" hidden><b></b><span></span></button>
+  </section>
+  <div id="touch">
+    <div id="stick"><i></i></div>
+    <button id="t-fix" hidden>Repair</button>
+    <div class="pads">
+      <button data-hold="boost" id="t-boost" hidden>Nitro</button>
+      <button data-hold="hand">Drift</button><button data-tap="swap" id="t-swap">Get out</button>
+      <button data-hold="brake">Brake</button><button data-hold="gas" class="big">Gas</button>
+    </div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<div id="banner" role="status"><b></b><span></span></div>
+
+<section id="list" hidden aria-label="Project list" tabindex="-1"><div class="page">
+  <header>
+    <h1 data-site="name">aakhalilian</h1>
+    <button id="close-list" class="btn dark">Back to the city</button>
+  </header>
+  <p id="note" hidden></p>
+  <div id="rows"></div>
+</div></section>
+<noscript><section id="list"><div class="page"><h1>aakhalilian</h1><p>The city needs JavaScript. You can still see my work on <a href="https://github.com/aakhalilian">GitHub</a>.</p></div></section></noscript>
+
+<dialog id="stop" aria-labelledby="s-name"><article class="sign-card">
+  <header class="sign"><span class="tab" id="s-tab"></span><h2 id="s-name"></h2><p id="s-tag"></p></header>
+  <div class="body"><div id="s-body"></div><ul id="s-tags" class="tags"></ul><p id="s-live" class="live" hidden></p>
+    <div class="actions" id="s-links"></div></div>
+</article></dialog>
+
+<dialog id="map" aria-labelledby="map-title"><div class="map-wrap">
+  <canvas id="bigmap" role="img" aria-label="Map of the city with every stop marked"></canvas>
+  <div class="map-side"><h2 id="map-title">Where to?</h2><div id="map-list"></div><button class="btn dark" data-close>Close map</button></div>
+</div></dialog>
+
+<dialog id="help" aria-labelledby="help-title"><div class="help">
+  <h2 id="help-title">How to get around</h2>
+  <dl>
+    <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</dt><dd>Drive or walk</dd></div>
+    <div><dt><kbd>Space</kbd></dt><dd>Handbrake, or jump on foot</dd></div>
+    <div><dt><kbd>F</kbd></dt><dd>Get in or out. Cars, buses, trucks, bikes: anything goes. Also gets you up from a seat.</dd></div>
+    <div><dt><kbd>E</kbd></dt><dd>Open the stop you are parked at. On foot: talk to people, sit or lie down, use things, kick a ball. Next to a sports car: race it.</dd></div>
+    <div><dt><kbd>Shift</kbd></dt><dd>Run, pedal harder, or nitro in a sports car</dd></div>
+    <div><dt>Drag</dt><dd>Look around</dd></div>
+    <div><dt><kbd>C</kbd></dt><dd>Change camera</dd></div>
+    <div><dt><kbd>R</kbd></dt><dd>Repair the car and put it back on the road (not while you are wanted). On foot, your own car comes to you.</dd></div>
+    <div><dt><kbd>H</kbd></dt><dd>Horn</dd></div>
+    <div><dt><kbd>Q</kbd> or Radio</dt><dd>Change station. On foot, put your headphones on.</dd></div>
+  </dl>
+  <p>Green signs are projects, blue signs are about me, and the brown one is a time trial. Five stars are hidden around town, and a dirt track in the north-west leads up to the windmill.</p>
+  <p>Cars take real damage: a wrecked one loses power, smokes and rolls to a stop. Code Police act on what they see, like a stolen car or a heavy crash. Stay out of their sight and they give up.</p>
+  <p>The radio is live: <a href="https://coderadio.freecodecamp.org" target="_blank" rel="noopener">Code Radio</a>, <a href="https://www.kexp.org" target="_blank" rel="noopener">KEXP</a> and <a href="https://www.radioswissjazz.ch/en" target="_blank" rel="noopener">Radio Swiss</a>. It connects to them only while a live station is playing.</p>
+  <button class="btn primary" data-close>Keep driving</button>
+</div></dialog>
+
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

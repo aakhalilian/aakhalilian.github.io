@@ -1,0 +1,107 @@
+// Page shell: title screen, project list, dialogs and the buttons around the game.
+import { SITE, PROJECTS, PLACES } from './projects.js';
+
+const $ = id => document.getElementById(id), KEY = 'costa-commit';
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const all = [...PROJECTS.map((p, i) => ({ ...p, kind: 'project', tab: `Exit ${i + 1}`, no: i + 1 })), ...PLACES.map(p => ({ ...p, kind: 'place', tab: 'Services', no: p.slug[0].toUpperCase() }))];
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
+let game, hud, store = { found: [], stars: [], best: 0, tips: [], wins: 0 };
+try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* private mode: play without saving */ }
+
+document.querySelectorAll('[data-site=name]').forEach(e => { e.textContent = SITE.name; }); document.title = SITE.name; document.body.classList.toggle('touch', touch);
+
+/* ---------- content ---------- */
+const links = p => [p.demo && ['Try it', p.demo], p.code && ['View code', p.code], ...(p.links || []).map(l => [l.label, l.url])].filter(Boolean).map(([t, href]) => el('a', { className: 'btn', href, target: '_blank', rel: 'noopener', textContent: t }));
+const tags = p => (p.tags || []).map(t => el('li', { textContent: t }));
+
+$('rows').append(...all.map(p => {
+  const sign = el('div', { className: 'sign' }, el('span', { className: 'tab', textContent: p.tab }), el('h2', { textContent: p.name })); sign.dataset.kind = p.kind;
+  return el('article', { className: 'row', id: `row-${p.slug}` }, sign, el('div', { className: 'txt' }, el('strong', { textContent: p.tagline }), ...p.body.map(t => el('p', { textContent: t })), el('ul', { className: 'tags' }, ...tags(p)), el('div', { className: 'actions' }, ...links(p))));
+}));
+
+async function live(p) { // optional GitHub numbers for projects with a repo
+  const out = $('s-live'); out.hidden = true; if (!p.repo) return;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${p.repo}`); if (!r.ok) return; const d = await r.json(); if ($('stop').dataset.slug !== p.slug) return;
+    out.textContent = [`${d.stargazers_count.toLocaleString()} ${d.stargazers_count === 1 ? 'star' : 'stars'}`, d.language, `last push ${new Date(d.pushed_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`].filter(Boolean).join(', '); out.hidden = false;
+  } catch { /* offline or rate limited: the page works without it */ }
+}
+
+function openStop(slug) {
+  const p = all.find(q => q.slug === slug); if (!p) return; const d = $('stop'); d.dataset.slug = slug;
+  d.querySelector('.sign').dataset.kind = p.kind; $('s-tab').textContent = p.tab; $('s-name').textContent = p.name; $('s-tag').textContent = p.tagline;
+  $('s-body').replaceChildren(...p.body.map(t => el('p', { textContent: t }))); $('s-tags').replaceChildren(...tags(p)); $('s-tags').hidden = !p.tags?.length;
+  const go = el('button', { className: 'btn primary', textContent: game?.started ? 'Keep driving' : 'Close', autofocus: true, onclick: () => d.close() }); $('s-links').replaceChildren(...links(p), go); live(p); show(d);
+}
+
+/* ---------- views and dialogs ---------- */
+const playing = () => document.body.dataset.view === 'game';
+const settle = () => { game?.setPaused(document.body.dataset.view === 'list' || !!document.querySelector('dialog[open]')); };
+// Space is also the handbrake. If it is down while a dialog opens, letting go of it must not press the button in there.
+let space = false, spare = false;
+addEventListener('keydown', e => { if (e.code !== 'Space') return; if (!e.repeat) { space = true; spare = false; } else if (spare) e.preventDefault(); }, true);
+addEventListener('keyup', e => { if (e.code !== 'Space') return; space = false; if (spare) { spare = false; e.preventDefault(); } }, true); addEventListener('blur', () => { space = spare = false; });
+function show(d) { if (!d.open) { spare = space; d.showModal(); } settle(); }
+document.querySelectorAll('dialog').forEach(d => { d.addEventListener('close', () => { settle(); if (playing()) $('view').focus(); if (d.id === 'stop') finished(); }); d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); }); });
+
+function view(v) {
+  const was = document.body.dataset.view; document.body.dataset.view = v; $('list').hidden = v !== 'list'; $('hud').hidden = v !== 'game'; settle();
+  if (v === 'list') { $('close-list').textContent = game?.started ? 'Back to the city' : 'Back to the start'; $('list').scrollTop = 0; history.replaceState(null, '', '#list'); } else history.replaceState(null, '', location.pathname + location.search);
+  if (v === 'list') $('list').focus({ preventScroll: true }); else if (was === 'list') $(v === 'game' ? 'view' : 'show-list').focus(); // so the arrow keys scroll the list, and drive again afterwards
+}
+$('show-list').onclick = () => view('list'); $('close-list').onclick = () => view(game?.started ? 'game' : 'title');
+$('play').onclick = () => { game.start(); view('game'); $('view').focus(); $('play').blur(); };
+
+function openMap() {
+  $('map-list').replaceChildren(...all.map(p => { const no = el('span', { className: 'no', textContent: store.found.includes(p.slug) ? '✓' : p.no }); no.dataset.kind = p.kind; return el('button', { onclick: () => { $('map').close(); game.target = p.slug; game.travel(p.slug); } }, no, p.name); }));
+  hud.drawBig($('bigmap')); show($('map'));
+}
+let done = false; // celebrate once the last project's panel is closed
+function finished() { if (!game?.started || done || justFound === null) return; const P = game.progress(); if (justFound && P.found === P.total) { done = true; banner('Every project found', 'Thanks for driving around. The city stays open.'); } justFound = null; }
+let justFound = null;
+
+/* ---------- messages ---------- */
+let tt, bt;
+const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2300); };
+const banner = (a, b, tone = '') => { const e = $('banner'); e.dataset.tone = tone; e.children[0].textContent = a; e.children[1].textContent = b; e.classList.add('on'); clearTimeout(bt); bt = setTimeout(() => e.classList.remove('on'), 3600); };
+let at; const alert = (m, tone = 'warn', secs = 3.4) => { const e = $('alert'); e.textContent = m; e.dataset.tone = tone; e.classList.add('on'); clearTimeout(at); at = setTimeout(() => e.classList.remove('on'), secs * 1000); };
+const wanted = (on, sev, note) => { const e = $('wanted'); e.hidden = !on; if (on) { e.children[0].textContent = sev; e.children[1].textContent = note; } };
+const fade = () => { const f = $('fade'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); };
+
+/* ---------- controls ---------- */
+const act = {
+  map: openMap, list: () => view('list'), help: () => show($('help')), time: () => toast(`Skipping to ${game.sky.nextPhase().toLowerCase()}`), weather: () => toast(`Weather: ${game.sky.cycleWeather().toLowerCase()}`), radio: () => toast(game.sound.tune()), graphics: () => toast(game.cycleQuality()),
+  mute: () => { const m = !game.sound.muted; game.sound.setMuted(m); document.querySelector('[data-do=mute]').setAttribute('aria-pressed', !m); toast(m ? 'Sound off' : 'Sound on'); },
+};
+document.querySelectorAll('[data-do]').forEach(b => { b.onclick = () => { act[b.dataset.do](); b.blur(); }; });
+const KEYS = { KeyM: 'map', KeyL: 'list', KeyT: 'time', KeyY: 'weather', KeyQ: 'radio', KeyN: 'mute', KeyG: 'graphics' };
+addEventListener('keydown', e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; if (document.body.dataset.view === 'list') { if ((e.code === 'KeyL' || e.code === 'Escape') && !$('close-list').hidden) { e.stopImmediatePropagation(); $('close-list').click(); } return; } if (!game?.started || game.locked || game.talk.active) return;
+  if ($('map').open && e.code === 'KeyM') return $('map').close(); if (document.querySelector('dialog[open]')) return; if (e.key === '?') return act.help(); if (KEYS[e.code]) act[KEYS[e.code]]();
+});
+$('prompt').onclick = () => { if (!game.rise()) game.interact(); if (document.activeElement === $('prompt')) $('view').focus(); }; // or the next Space would press it again
+
+const stick = $('stick'), knob = stick.firstElementChild; let sid = null;
+const move = e => { const r = stick.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } knob.style.transform = `translate(${x * 36}px,${y * 36}px)`; game.touch.x = Math.abs(x) < .12 ? 0 : x; game.touch.y = Math.abs(y) < .12 ? 0 : -y; };
+stick.addEventListener('pointerdown', e => { sid = e.pointerId; stick.setPointerCapture(sid); move(e); }); stick.addEventListener('pointermove', e => { if (e.pointerId === sid) move(e); });
+for (const t of ['pointerup', 'pointercancel']) stick.addEventListener(t, () => { sid = null; knob.style.transform = ''; game.touch.x = game.touch.y = 0; });
+document.querySelectorAll('[data-hold]').forEach(b => { b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); game.touch[b.dataset.hold] = 1; }); for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => { game.touch[b.dataset.hold] = 0; }); });
+document.querySelector('[data-tap=swap]').onclick = () => game.swap(); $('t-fix').onclick = () => game.recover();
+
+/* ---------- boot ---------- */
+if (location.hash === '#list') view('list');
+async function boot() {
+  const slug = location.hash.slice(1);
+  try {
+    const code = Promise.all([import('./game.js'), import('./hud.js')]), fonts = Promise.all(['900 40px Overpass', ...['Pacifico', 'Monoton', 'Limelight', 'Bungee', 'Abril Fatface', 'Press Start 2P'].map(f => `40px "${f}"`)].map(f => document.fonts.load(f).catch(() => {}))), wait = s => new Promise(r => setTimeout(r, s * 1000)), least = wait(8);
+    const [{ Game }, { Hud }] = await code; await Promise.race([fonts, Promise.all([least, wait(2.5)])]); // the signs are painted once, so give their lettering a fair chance on a slow connection
+    await new Promise(r => setTimeout(r, 30)); // let the title paint first
+    game = new Game($('view'), { site: SITE, projects: PROJECTS, places: PLACES, calm, lite: touch, save: store, on: {
+      toast, banner, alert, wanted, fade, car: toast, hud: dt => hud?.tick(dt), stop: (slug, first) => { justFound = first && all.find(p => p.slug === slug).kind === 'project'; openStop(slug); }, save: s => { store = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not saved */ } } } });
+    hud = new Hud(game); if (new URLSearchParams(location.search).has('debug')) { const { Debug } = await import('./debug.js'); game.debug = new Debug(game); } await game.ready(); window.game = game; settle(); $('play').disabled = false; $('play').textContent = store.found.length ? 'Keep exploring' : 'Start driving';
+    if (all.some(p => p.slug === slug)) openStop(slug);
+  } catch (err) {
+    console.error(err); $('note').textContent = 'The city could not start in this browser, so here is everything as a list.'; $('note').hidden = false; $('play').hidden = true; view('list'); $('close-list').hidden = true; $(`row-${slug}`)?.scrollIntoView();
+  }
+}
+boot();
