@@ -4,6 +4,7 @@ import * as T from './textures.js';
 import { weatherproof, surface } from './sky.js';
 import * as N from './nature.js';
 import { Sea, WET_SAND } from './sea.js';
+import { split } from './sight.js';
 import * as S from './signs.js';
 import { City, nightlife, inSquare } from './city.js';
 
@@ -77,7 +78,7 @@ function rooms(mat) {
     { vec2 wi=floor(vEmissiveMapUv*8.)+floor(vColor.rg*97.+.5); float wh=fract(sin(dot(wi,vec2(127.1,311.7)))*43758.5453), wt=fract(wh*37.); totalEmissiveRadiance*=(wh<.22?.08:.5+1.1*wh)*(wt>.95?vec3(1.3,.45,1.2):wt>.9?vec3(.4,.8,1.5):mix(vec3(1.12,.84,.55),vec3(.86,.96,1.15),wt)); }`); }; return mat;
 }
 const tmpC = new THREE.Color();
-class Builder {
+export class Builder {
   constructor() { this.p = []; this.n = []; this.t = []; this.c = []; this.i = []; }
   quad(a, b, c, d, n, uv, col) {
     const k = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d);
@@ -124,18 +125,18 @@ class Colliders {
   // k: how round the corners are
   box(x, z, w, d, h = 50, y = 0, k = 0) { const o = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h, y, k }; this.add(o, o.x0, o.z0, o.x1, o.z1); return o; }
   round(x, z, r, h = 6) { this.add({ x, z, r, h, y: 0 }, x - r, z - r, x + r, z + r); }
-  // Calls hit(nx, nz, depth) for everything a circle at (x, y, z) overlaps.
+  // Calls hit(nx, nz, depth, what) for everything a circle at (x, y, z) overlaps.
   test(x, y, z, rad, hit) {
     const c = this.cell, seen = new Set();
     for (let a = Math.floor((x - rad) / c); a <= Math.floor((x + rad) / c); a++) for (let b = Math.floor((z - rad) / c); b <= Math.floor((z + rad) / c); b++) {
       for (const o of this.map.get(this.key(a, b)) || []) {
         if (seen.has(o) || y > o.h - .25 || y + 1.4 < o.y) continue; seen.add(o);
-        if (o.r) { const dx = x - o.x, dz = z - o.z, l = Math.hypot(dx, dz) || .001; if (l < o.r + rad) hit(dx / l, dz / l, o.r + rad - l); continue; }
+        if (o.r) { const dx = x - o.x, dz = z - o.z, l = Math.hypot(dx, dz) || .001; if (l < o.r + rad) hit(dx / l, dz / l, o.r + rad - l, o); continue; }
         const k = o.k, R = rad + k, px = Math.max(o.x0 + k, Math.min(x, o.x1 - k)), pz = Math.max(o.z0 + k, Math.min(z, o.z1 - k)), dx = x - px, dz = z - pz, l2 = dx * dx + dz * dz;
         if (l2 > R * R) continue;
-        if (l2 > 1e-6) { const l = Math.sqrt(l2); hit(dx / l, dz / l, R - l); continue; }
+        if (l2 > 1e-6) { const l = Math.sqrt(l2); hit(dx / l, dz / l, R - l, o); continue; }
         const e = [[x - o.x0, -1, 0], [o.x1 - x, 1, 0], [z - o.z0, 0, -1], [o.z1 - z, 0, 1]].sort((p, q) => p[0] - q[0])[0]; // centre is inside
-        hit(e[1], e[2], e[0] + rad);
+        hit(e[1], e[2], e[0] + rad, o);
       }
     }
   }
@@ -143,6 +144,19 @@ class Colliders {
     for (const o of this.map.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell))) || [])
       if (!o.r && y < o.h + pad && y > o.y && x > o.x0 - pad && x < o.x1 + pad && z > o.z0 - pad && z < o.z1 + pad && (!o.k || Math.hypot(x - Math.max(o.x0 + o.k, Math.min(x, o.x1 - o.k)), z - Math.max(o.z0 + o.k, Math.min(z, o.z1 - o.k))) < o.k + pad)) return true;
     return false;
+  }
+  // How far a ball this thick gets along a straight line before it touches a wall, from 0 to 1. Exact, so it changes as smoothly as you move.
+  // A wall that is closer than that to begin with counts as thinner: standing right next to one is never in the way.
+  reach(x, y, z, tx, ty, tz, pad) {
+    const c = this.cell, dx = tx - x, dy = ty - y, dz = tz - z, seen = new Set(); let t = 1;
+    for (let a = Math.floor((Math.min(x, tx) - pad) / c); a <= Math.floor((Math.max(x, tx) + pad) / c); a++) for (let b = Math.floor((Math.min(z, tz) - pad) / c); b <= Math.floor((Math.max(z, tz) + pad) / c); b++) for (const o of this.map.get(this.key(a, b)) || []) {
+      if (o.r || seen.has(o)) continue; seen.add(o); const k = o.k, x0 = o.x0 + k, x1 = o.x1 - k, z0 = o.z0 + k, z1 = o.z1 - k;
+      const p = Math.min(pad, Math.max(Math.hypot(Math.max(x0 - x, x - x1, 0), Math.max(z0 - z, z - z1, 0)) - k, o.y - y, y - o.h) - .02), R = k + p; if (p < 0) continue;
+      const slab = (s, d, lo, hi, q) => { if (Math.abs(d) < 1e-9) return s > lo && s < hi; const u = (lo - s) / d, v = (hi - s) / d; q[0] = Math.max(q[0], Math.min(u, v)); q[1] = Math.min(q[1], Math.max(u, v)); return q[0] < q[1]; }, up = [0, t]; if (!slab(y, dy, o.y - p, o.h + p, up)) continue;
+      for (const [l, r, n, f] of [[x0 - R, x1 + R, z0, z1], [x0, x1, z0 - R, z1 + R]]) { const q = [up[0], Math.min(up[1], t)]; if (slab(x, dx, l, r, q) && slab(z, dz, n, f, q)) t = q[0]; }
+      const A = dx * dx + dz * dz; if (A > 1e-9) for (const [X, Z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { const e = x - X, g = z - Z, B = e * dx + g * dz, D = B * B - A * (e * e + g * g - R * R); if (D <= 0) continue; const s = Math.sqrt(D), n = Math.max(up[0], (-B - s) / A); if (n < Math.min(up[1], t, (-B + s) / A)) t = n; } // the rounded corners
+    }
+    return t;
   }
 }
 
@@ -154,14 +168,18 @@ export class World {
   constructor(scene, site, stops, lite) {
     this.lite = lite; this.spills = []; this.theatres = [];
     this.scene = scene; this.site = site; this.stops = stops; this.col = new Colliders(); this.r = T.rng(2024);
-    this.signal = { ns: true, ew: false }; this.boxes = []; this.neon = []; this.lit = []; this.parked = []; this.footprints = []; this.knock = [];
+    this.signal = { ns: true, ew: false }; this.boxes = []; this.neon = []; this.lit = []; this.parked = []; this.footprints = []; this.knock = []; this.still = [];
     this.B = { roof: new Builder(), pave: new Builder(), mark: new Builder(), shop: new Builder(), signs: new Builder(), ads: new Builder(), nsR: new Builder(), nsG: new Builder(), ewR: new Builder(), ewG: new Builder(), names: new Builder(), tube: new Builder(), tick: new Builder(), marq: new Builder() };
     this.styles = ['glass', 'grid', 'strip', 'brick', 'stucco', 'pier', 'chicago', 'dark', 'loft', 'deco'];
     this.styles.forEach(s => this.B[s] = new Builder());
     this.lamps = []; this.trees = []; this.palms = []; this.beacons = []; this.props = []; this.spots = []; this.seats = [];
-    this.ground(); this.roads();
-    for (let i = 0; i < COLS; i++) for (let j = 0; j < ROWS; j++) this.block(i, j);
-    this.beach(); this.promenade(); this.docks(); this.hills(); this.ramps(); this.strings(); this.finish(); this.plants(); this.lampposts(); this.makeProps(); this.pier(); nightlife(this);
+  }
+  // Built in small steps, so the page keeps answering while the city goes up
+  async build(breathe) {
+    this.ground(); this.roads(); await breathe();
+    for (let i = 0; i < COLS; i++) { for (let j = 0; j < ROWS; j++) this.block(i, j); await breathe(); }
+    for (const step of [this.beach, this.promenade, this.docks, this.hills, this.ramps, this.strings]) { step.call(this); await breathe(); } await this.finish(breathe);
+    for (const step of [this.plants, this.lampposts, this.makeProps, this.pier]) { await breathe(); step.call(this); } nightlife(this); await breathe();
   }
   pick(a) { return a[(this.r() * a.length) | 0]; }
 
@@ -405,7 +423,7 @@ export class World {
   }
 
   hills() {
-    const r = T.rng(77), land = new THREE.Mesh(N.hillMesh(), weatherproof(new THREE.MeshStandardMaterial({ roughness: 1 }), { head: N.TRACK_GLSL, extra: N.MEADOW, key: 'meadow' })); land.receiveShadow = land.castShadow = true; this.scene.add(land);
+    const r = T.rng(77), land = new THREE.Mesh(N.hillMesh(), weatherproof(new THREE.MeshStandardMaterial({ roughness: 1 }), { head: N.TRACK_GLSL, extra: N.MEADOW, key: 'meadow' })); land.material.defines.UNDERFOOT = ''; /* all of it is ground, however steep: see the shadows in sky.js */ land.receiveShadow = land.castShadow = true; this.scene.add(...split(land, 220));
     const signZone = (x, z) => z < -385 && z > -475 && Math.abs(x + 90) < 128;
     for (let i = 0; i < 620; i++) {
       const x = -520 + r() * 940, z = -290 - r() * 330, grove = Math.sin(x * .03 + 2) + Math.sin(z * .045 + x * .02); if (grove < .1 && r() < .72 || Math.abs(x - N.trackX(z)) < 9 || Math.hypot(x - N.MILL.x, z - N.MILL.z) < 17 || signZone(x, z)) continue;
@@ -463,14 +481,14 @@ export class World {
     for (const s of [-3, 3]) for (const q of [-1, 1]) this.col.round(28 + q * 10.1, 352 + s, .6, 4); this.scene.add(legs.mesh(this.mat.roof)); this.col.box(28, 352, 13.1, 4.3, 8);
   }
 
-  finish() {
+  async finish(breathe) {
     const std = o => weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }));
     this.mat = { roof: std({ roughness: .88 }), pave: std({ roughness: .9, map: T.paving() }), mark: std({ roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
-    this.styles.forEach((s, i) => { this.mat[s] = rooms(weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...T.facade(s, 40 + i), roughness: 1, metalness: s === 'glass' ? .25 : 0, emissive: '#fff', emissiveIntensity: 0 }), { key: 'rooms' })); this.lit.push(this.mat[s]); });
-    this.mat.shop = new THREE.MeshStandardMaterial({ ...S.frontAtlas(), roughness: .5, emissive: '#fff', emissiveIntensity: 0 }); this.lit.push(this.mat.shop);
-    this.mat.signs = new THREE.MeshBasicMaterial({ map: S.signAtlas() }); this.mat.ads = S.screenMaterial(S.adAtlas(this.lite), surface.uTime); this.mat.tube = new THREE.MeshBasicMaterial({ vertexColors: true }); this.mat.tick = new THREE.MeshBasicMaterial({ map: S.ticker() }); this.mat.marq = new THREE.MeshBasicMaterial({ map: S.marquees() }); this.mat.names = new THREE.MeshStandardMaterial({ map: T.streetNames(STREETS), roughness: .5 }); this.neon.push(this.mat.signs);
+    for (const [i, s] of this.styles.entries()) { this.mat[s] = rooms(weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...T.facade(s, 40 + i), roughness: 1, metalness: s === 'glass' ? .25 : 0, emissive: '#fff', emissiveIntensity: 0 }), { key: 'rooms' })); this.lit.push(this.mat[s]); await breathe(); }
+    this.mat.shop = new THREE.MeshStandardMaterial({ ...S.frontAtlas(), roughness: .5, emissive: '#fff', emissiveIntensity: 0 }); this.lit.push(this.mat.shop); await breathe();
+    this.mat.signs = new THREE.MeshBasicMaterial({ map: S.signAtlas() }); await breathe(); this.mat.ads = S.screenMaterial(S.adAtlas(this.lite), surface.uTime); await breathe(); this.mat.tube = new THREE.MeshBasicMaterial({ vertexColors: true }); this.mat.tick = new THREE.MeshBasicMaterial({ map: S.ticker() }); this.mat.marq = new THREE.MeshBasicMaterial({ map: S.marquees() }); this.mat.names = new THREE.MeshStandardMaterial({ map: T.streetNames(STREETS), roughness: .5 }); this.neon.push(this.mat.signs);
     for (const [k, c] of [['nsR', '#ff2a1a'], ['nsG', '#22ff88'], ['ewR', '#ff2a1a'], ['ewG', '#22ff88']]) { this.mat[k] = new THREE.MeshBasicMaterial(); this.mat[k].userData.c = new THREE.Color(c); }
-    for (const k in this.B) this.scene.add(this.B[k].mesh(this.mat[k], { cast: !['pave', 'mark', 'names', 'signs', 'ads', 'tube', 'tick', 'marq', 'nsR', 'nsG', 'ewR', 'ewG'].includes(k) }));
+    for (const k in this.B) { const m = this.B[k].mesh(this.mat[k], { cast: !['pave', 'mark', 'names', 'signs', 'ads', 'tube', 'tick', 'marq', 'nsR', 'nsG', 'ewR', 'ewG'].includes(k) }); this.scene.add(...(this.B[k].i.length > 24000 ? split(m, PITCH * 2) : [m])); await breathe(); }
     this.glowTex = T.glow();
     const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(this.beacons.flat(), 3));
     this.beaconMat = new THREE.PointsMaterial({ size: 5, map: this.glowTex, color: '#ff3020', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); this.scene.add(new THREE.Points(bg, this.beaconMat));
@@ -479,7 +497,7 @@ export class World {
   instanced(geo, mat, list, place, { cast = true } = {}) {
     const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D();
     list.forEach((e, i) => { o.position.set(e.x, e.y ?? groundHeight(e.x, e.z), e.z); o.rotation.set(0, 0, 0); o.scale.setScalar(1); place(o, e, i); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
-    m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; this.scene.add(m); return m;
+    m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; this.scene.add(m); this.still.push(m); return m;
   }
 
   plants() {
@@ -530,6 +548,9 @@ export class World {
     this.lampMat = new THREE.PointsMaterial({ size: 3.4, map: this.glowTex, color: '#ffb45a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); const pts = new THREE.Points(g, this.lampMat); pts.frustumCulled = false; this.scene.add(pts);
     this.poolMat = new THREE.MeshBasicMaterial({ map: T.glow([[0, .8], [.4, .4], [.75, .1], [1, 0]]), color: '#ffbe78', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.pools = this.lightOnGround(pools, this.poolMat);
+    // The light under each lamp, soft at the edges. Thin on a clear night, thick in rain and fog, and gone when you stand in it
+    this.coneMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 } }, vertexShader: 'varying float vH,vOut; varying vec3 vN,vV; void main(){ vH=position.y/7.; vOut=smoothstep(3.4,8.,distance(instanceMatrix[3].xz,cameraPosition.xz)); vec4 m=modelViewMatrix*instanceMatrix*vec4(position,1.); vN=normalMatrix*mat3(instanceMatrix)*normal; vV=m.xyz; gl_Position=projectionMatrix*m; }', fragmentShader: '#include <clipping_planes_pars_fragment>\nvarying float vH,vOut; varying vec3 vN,vV; uniform float uK; void main(){ float e=abs(dot(normalize(vN),normalize(vV))), d=length(vV); gl_FragColor=vec4(vec3(1.,.68,.36)*uK*vOut*e*e*(.12+.88*vH*vH)*smoothstep(2.,9.,d)*(1.-smoothstep(90.,150.,d)),1.); gG=vec4(0.); }' });
+    const o = new THREE.Object3D(); this.cones = new THREE.InstancedMesh(new THREE.CylinderGeometry(.22, 3.6, 7, 20, 1, true).translate(0, 3.5, 0), this.coneMat, pools.length); pools.forEach((q, i) => { o.position.set(q.x, KERB, q.z); o.updateMatrix(); this.cones.setMatrixAt(i, o.matrix); }); this.cones.frustumCulled = false; this.cones.renderOrder = 3; this.scene.add(this.cones);
     this.lamps.forEach((l, i) => this.knock.push({ mesh: l.m, i: l.i, li: i, x: l.x, y: KERB, z: l.z, rot: l.a, rad: .25, kind: 'lamp', slow: .82 }));
   }
 
@@ -581,7 +602,7 @@ export class World {
       k.gone = true; hit = k; const f = k.kind === 'lamp' ? .28 : .9 + Math.random() * .3;
       Object.assign(k, { vx: vx * f, vz: vz * f, vy: k.kind === 'lamp' ? 1 : 2 + speed * .16, px: k.x, py: k.y, pz: k.z, ax: vz / speed, az: -vx / speed, ang: 0, w: k.kind === 'lamp' ? 2.4 : 5 + speed * .3, life: 14 });
       this.flying.push(k);
-      if (k.kind === 'lamp') { this.lampPos.setY(k.li, -50); this.lampPos.needsUpdate = true; this.pools.out(k.li); }
+      if (k.kind === 'lamp') { this.lampPos.setY(k.li, -50); this.lampPos.needsUpdate = true; this.pools.out(k.li); this.cones.setMatrixAt(k.li, new THREE.Matrix4().makeScale(0, 0, 0)); this.cones.instanceMatrix.needsUpdate = true; }
     }
     return hit;
   }
@@ -601,7 +622,7 @@ export class World {
     for (const m of this.neon) m.color.setScalar(.85 + L * .8); this.mat.ads.color.setScalar(.92 + L * .4); this.mat.tube.color.setScalar(.55 + L * 2.1); this.mat.tick.color.setScalar(1 + L); this.mat.marq.color.setScalar(.8 + L * .55); this.mat.tick.map.offset.x = time * .022 % 1;
     this.spillMat.opacity = L * (.2 + wet * .14); this.spill.visible = L > .03; this.beamMat.opacity = sky.night * .07 * (1 - sky.now.cloud * .3); this.beams.forEach((b, i) => { b.visible = sky.night > .4; b.rotation.set(.38 + Math.sin(time * .17 + i * 2) * .2, time * (i ? -.13 : .16) + i * 2, 0); });
     for (const m of this.hillMat) m.emissiveIntensity = sky.night * .85;
-    this.lampMat.opacity = L; this.lampMat.visible = L > .03; this.poolMat.opacity = L * (.17 - wet * .06); this.pools.visible = L > .03;
+    this.lampMat.opacity = L; this.lampMat.visible = L > .03; this.poolMat.opacity = L * (.17 - wet * .06); this.pools.visible = L > .03; this.coneMat.uniforms.uK.value = L * (this.haze ?? 1) * (.07 + .2 * Math.min(1, sky.now.fog / .006)); this.cones.visible = L > .03 && this.haze !== 0;
     this.beaconMat.opacity = (.25 + .75 * L) * (Math.sin(time * 2.4) > .2 ? 1 : .08);
     this.bulbMat.opacity = .15 + L; this.wheel.rotation.z = time * .09; for (const c of this.cabins) c.rotation.z = -this.wheel.rotation.z;
     this.sails.rotation.z = -time * (.25 + sky.now.wind * .5); this.waterN.offset.set(time * .012, time * .018);

@@ -15,6 +15,9 @@ SC.opaque_fragment += `
   gG = vec4(0.);
 #endif
 `;
+// Shadows leave out whatever is within about a metre of a surface, or thin things such as awnings and leaves would shimmer in
+// their own shade. On ground you can stand on that loses feet and the bottom of posts, and people seem to float, so there it is 6 cm.
+SC.shadowmap_pars_fragment = SC.shadowmap_pars_fragment.replace('vSunShadowWorldNormal * sunLightShadow.shadowNormalBias', 'vSunShadowWorldNormal * sunLightShadow.shadowNormalBias * mix( 1., .33, underfoot )').replace('sunLightShadow.shadowBias,', 'sunLightShadow.shadowBias * mix( 1., .06, underfoot ),').replace('vec4 shadowWorldPosition = vec4( vSunShadowWorldPosition.xyz', '#ifdef UNDERFOOT\nfloat underfoot = 1.;\n#else\nfloat underfoot = smoothstep( .9, .97, vSunShadowWorldNormal.y );\n#endif\n\t\t\tvec4 shadowWorldPosition = vec4( vSunShadowWorldPosition.xyz');
 // Light falls off the way a painter blocks it in: a broad lit side, a quick turn, then shade.
 SC.lights_physical_pars_fragment = SC.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;',
   'vec3 irradiance = mix( dotNL, smoothstep( .0, .42, dotNL ) * ( .66 + .34 * dotNL ), .8 ) * directLight.color;');
@@ -43,7 +46,7 @@ export const WEATHER_ORDER = ['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow']
 const PHASES = [['Dawn', 6.4], ['Noon', 12], ['Sunset', 17.6], ['Night', 22]];
 
 // Shared by every surface that can get wet or snowy.
-export const surface = { uWet: { value: 0 }, uSnow: { value: 0 }, uTime: { value: 0 }, uWind: { value: .2 } };
+export const surface = { uWet: { value: 0 }, uSnow: { value: 0 }, uTime: { value: 0 }, uWind: { value: .2 }, uRain: { value: 0 } };
 
 const NOISE = `
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -66,7 +69,18 @@ vec3 withCumulus(vec3 c,vec3 d){
   vec3 k=mix(shade*mix(1.,.55,uNight),lit,l*(.62+.38*p.g))*mix(1.,.5,(1.-uDim)); k=mix(k,uHor,p.b*.85);
   return mix(c,k,p.a);
 }
-vec3 skyCol(vec3 d){ return withCumulus(skyBase(d),d); }`;
+vec3 overcast(vec3 c,float up){ // how bad weather greys the sky, the same above you and mirrored in a wet street
+  vec3 grey=vec3(dot(c,vec3(.3,.59,.11))); c=mix(c,grey*vec3(.9,.98,1.1),uCloud*uCloud*.55)*mix(1.,.7,(1.-uDim)*uCloud);
+  return mix(c,uHor,uFogK*(1.-smoothstep(.1,.9,up)*.4))+uFlash*vec3(.55,.62,.85)*.5;
+}
+vec3 skyCol(vec3 d){
+  float sheet=smoothstep(.45,.85,uCloud); return overcast(mix(withCumulus(skyBase(d),d),mix(uTop,uHor,.62)*.86,sheet*smoothstep(0.,.1,d.y)),max(d.y,0.));
+}`;
+
+// Drops falling into standing water: one ring per square, each in its own time
+const RINGS = `
+uniform float uTime,uRain;
+vec2 rings(vec2 p){ vec2 i=floor(p), o=fract(p)-.5-(vec2(h21(i+3.),h21(i+7.))-.5)*.5; float n=h21(i), t=fract(uTime*(.9+n*.6)+n*7.), l=length(o), e=(l-t*.42)*13.; return o/max(l,.03)*sin(e*2.4)*exp(-e*e)*(1.-t)*.55; }`;
 
 // Adds a watercolour wash, puddles and settled snow to a standard material. extra: more GLSL that may change diffuseColor.
 export function weatherproof(mat, { puddles = 0, sway = 0, extra = '', head = '', key = '' } = {}) {
@@ -86,17 +100,18 @@ export function weatherproof(mat, { puddles = 0, sway = 0, extra = '', head = ''
         vWP=(modelMatrix*wp0).xyz; vWN=normalize(mat3(modelMatrix)*wn0);
         #include <project_vertex>`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uWet,uSnow;${NOISE}${head}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uWet,uSnow;${NOISE}${head}${puddles ? RINGS : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float up=smoothstep(.55,.9,vWN.y); float wash=fbm(vWP.xz*.11+vWP.y*.17); diffuseColor.rgb*=mix(vec3(.80,.86,.96),vec3(1.12,1.08,1.0),wash);
         ${extra}
-        float pud=${puddles ? 'smoothstep(.42,.62,fbm(vWP.xz*.16))' : '0.'};
+        float pud=0.,sn=0.; ${puddles ? 'if(uWet>.003) pud=smoothstep(.42,.62,fbm(vWP.xz*.16));' : ''} // dry streets don't look for puddles, nor warm ones for snow
         float wetK=uWet*up;
         diffuseColor.rgb*=1.-wetK*(.32+.3*pud);
         roughnessFactor=mix(roughnessFactor,mix(.42,.05,pud),wetK);
-        float sn=up*smoothstep(1.-uSnow,1.25-uSnow,.25+.75*fbm(vWP.xz*.35+vWP.y*.2))*step(.001,uSnow);
+        if(uSnow>=.001&&up>0.) sn=up*smoothstep(1.-uSnow,1.25-uSnow,.25+.75*fbm(vWP.xz*.35+vWP.y*.2));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.9,.96),sn*${puddles ? '.62' : '.92'});
         roughnessFactor=mix(roughnessFactor,.85,sn);`);
+    if (puddles) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(uRain>.02&&wetK>.05){ float near=1.-smoothstep(14.,38.,length(vViewPosition)); if(near>0.){ vec2 r=(rings(vWP.xz*1.7)+rings(vWP.zx*2.3+9.))*near*uRain*(.25+.75*pud); normal=normalize(normal+(viewMatrix*vec4(r.x,0.,r.y,0.)).xyz); } }');
   };
   mat.customProgramCacheKey = () => `wp${puddles}-${sway}-${key}`;
   return mat;
@@ -135,8 +150,7 @@ export class Sky {
           float sheet=smoothstep(.45,.85,uCloud); // flat grey cover for bad weather
           if(sheet>.01){float f=fbm(uv*1.4+uTime*.008), g=fbm(uv*1.4+uSun.xz*.16+uTime*.008); vec3 k=mix(uTop,uHor,.62)*mix(.62,1.05,clamp((g-f)*2.+.55,0.,1.)); c=mix(c,k,sheet*smoothstep(.12,.5,f+uCloud*.45)*smoothstep(0.,.1,d.y));}
         }
-        vec3 grey=vec3(dot(c,vec3(.3,.59,.11))); c=mix(c,grey*vec3(.9,.98,1.1),uCloud*uCloud*.55)*mix(1.,.7,(1.-uDim)*uCloud);
-        c=mix(c,uHor,uFogK*(1.-smoothstep(.1,.9,h)*.4)); c+=uFlash*vec3(.55,.62,.85)*.5;
+        c=overcast(c,h);
         gl_FragColor=vec4(c,1.); gG=vec4(0.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -273,7 +287,7 @@ export class Sky {
     this.hemi.intensity = N('hemi') * (.8 + .2 * n.dim) * (1 + this.snow * .2) + f * 2.2;
 
     this.clouds.update(dt, n.wind);
-    this.rain.visible = n.rain > .02; this.rainU.uAmt.value = n.rain;
+    surface.uRain.value = n.rain * (this.ripples ?? 1); this.rain.visible = n.rain > .02; this.rainU.uAmt.value = n.rain;
     this.flakes.visible = n.snow > .02; this.snowU.uAmt.value = Math.min(1, n.snow * 1.2);
     this.rainU.uCol.value.setScalar(.35 + .55 * (1 - this.night));
 

@@ -54,7 +54,7 @@ export class Police {
     this.state = 'pursuit'; this.kind = kind; this.level = 1; this.since = 0; this.hold = 0; this.told = false; this.spawnIn = 2.5; this.say.length = 0; this.sayIn = 0;
     this.tell(['POLICE ALERT: HOSTILE VEHICLE DETECTED', 'bad'], ['DISPATCH: PURSUIT AUTHORIZED', 'warn'], ['WANTED STATUS: ACTIVE', 'bad']);
     if (by?.unit?.leaving && by.state !== 'dead') this.recall(by);
-    if (by && !by.unit) { const u = this.free(); if (u) { this.wake(u, by.x, by.z, by.h, by.vx, by.vz); u.dents = by.dents; u.health = by.health; u.state = by.state; u.weaken(); g.traffic.park(by); by.v = 0; } }
+    if (by && !by.unit) { const u = this.free(); if (u) { this.wake(u, by.x, by.z, by.h, by.vx, by.vz); u.dents = by.dents; u.glass = by.glass; u.health = by.health; u.state = by.state; u.weaken(); g.traffic.park(by); by.v = 0; } }
   }
   free() { return this.units.find(v => v.mode === 'off'); }
   wake(v, x, z, h, vx = 0, vz = 0) { this.off(v); Object.assign(v, { mode: 'chase', x, z, h, y: groundHeight(x, z), vx, vz, vy: 0, yaw: 0, steer: 0, stun: 0, air: false, pitch: 0, roll: 0 }); Object.assign(v.unit, { back: 0, stuck: 0, rev: 0, path: null, gone: 0, tries: 0, leaving: false }); v.root.visible = true; v.sync(1); }
@@ -78,7 +78,7 @@ export class Police {
     const g = this.g, p = g.p; this.time += dt; if ((this.sayIn -= dt) <= 0 && this.say.length) { const [m, tone] = this.say.shift(); g.on.alert(m, tone, 2.4); this.sayIn = 1.7; }
     if (this.crime) { const c = this.crime, by = this.witness(c.follow ? p.x : c.x, c.follow ? p.z : c.z); if (by) this.start(c.kind, by); else if ((c.left -= dt) <= 0) this.crime = null; }
     if (this.state === 'busted') return this.arrest(dt); this.flash(); for (const v of this.units) if (v.mode === 'chase' && v.unit.leaving) if (Math.hypot(v.x - p.x, v.z - p.z) > 45 && !g.inView(v.x, v.z, 330)) this.off(v); if (this.state === 'calm') return;
-    this.since += dt; if (this.level < 3 && this.since > P.escalate[this.level - 1]) { this.level++; this.since = 0; if (this.level > 1) this.tell(['POLICE INTERCEPTORS DEPLOYED', 'warn']); }
+    this.since += dt; if (this.level < P.cruisers.length && this.since > P.escalate[this.level - 1]) { this.level++; this.since = 0; if (P.cruisers[this.level - 1] > P.cruisers[this.level - 2]) this.tell(['POLICE INTERCEPTORS DEPLOYED', 'warn']); }
     if ((this.scan -= dt) <= 0) { this.scan = .15; this.seen = this.units.some(v => v.mode === 'chase' && !v.unit.leaving && this.sees(v, p.x, p.z, true)); }
     if (this.seen) { this.unseen = 0; const c = p.car; Object.assign(this.last, { x: p.x, z: p.z, vx: c ? c.vx : 0, vz: c ? c.vz : 0 }); if (!this.told && this.since > 6) { this.told = true; this.tell(['PURSUIT ACTIVE', 'warn']); } } else if ((this.unseen += dt) > (p.car ? P.lose : P.foot)) return this.end();
     if ((this.spawnIn -= dt) <= 0) { this.spawnIn = 1.2; if (this.active() < Math.min(this.max, P.cruisers[this.level - 1])) { const back = this.units.find(v => v.mode === 'chase' && v.unit.leaving && v.state !== 'dead' && v.state !== 'failing'), v = this.free(); if (back) this.recall(back); else if (v && this.place(v)) this.spawnIn = 2.5; } }

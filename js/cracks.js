@@ -1,42 +1,47 @@
-// Cracks across the screen after a crash. They shoot out from the point of impact, hold for a moment, then close up again from the tips inwards.
+// After a crash the edge of the screen cracks for a moment, like a phone that was dropped on one corner. The middle always stays clear.
+// This is only a hint and leaves nothing behind; the lasting damage is on the car itself, see glass.js.
 // Drawn by the graphics card on top of the finished picture; a separate page layer would make the browser stall at the moment of the crash.
 import * as THREE from '../lib/three.js';
-const R = Math.random;
-const VERT = `attribute vec4 seg; attribute vec4 info; attribute vec2 corner; uniform vec2 res, at; uniform float far, px, k; varying vec2 c; varying float kind;
-void main(){ float S=max(res.x,res.y); kind=info.z; c=corner; vec2 p;
-  if(kind>2.5) p=corner*S*far; else if(info.x>far){ gl_Position=vec4(9.,9.,9.,1.); return; }
-  else if(kind>1.5) p=seg.xy*S;
-  else { vec2 a=seg.xy*S, b=seg.zw*S, d=normalize(b-a+1e-5), n=vec2(-d.y,d.x); float w=(max(.6,((kind>.5?1.5:1.1)+k*1.4)*info.y)*.5+.6)*px; p=(corner.x<0.?a:b)+d*corner.x*.4*px+n*corner.y*w+(kind>.5?1.4*px:0.); }
-  p+=at*res; gl_Position=vec4(p.x/res.x*2.-1.,1.-p.y/res.y*2.,0.,1.); }`;
-const FRAG = `uniform float fade, k; varying vec2 c; varying float kind;
-void main(){ vec4 o; if(kind>2.5) o=vec4(.92,.96,.98,(.22+k*.2)*max(0.,1.-length(c)/.32)); else if(kind>1.5) o=vec4(.94,.97,.99,.5); else { float e=1.-smoothstep(.45,1.,abs(c.y)); o=kind>.5?vec4(.03,.055,.08,.55*e):vec4(.94,.97,.99,.9*e); } gl_FragColor=vec4(o.rgb,o.a*fade); }`;
-export class Cracks {
-  constructor(calm) { this.calm = calm; this.all = []; this.scene = new THREE.Scene(); this.cam = new THREE.Camera(); this.res = new THREE.Vector2(); this.hit(.5, .5, 1); Object.assign(this.all[0], { faint: .004, hold: .5, heal: .5 }); } // one rehearsal too faint to see, to get the shader ready
-  // x, y: 0 to 1 across the screen; k: how hard, 0 to 1
-  hit(x, y, k) {
-    const lines = [], rays = Math.round(6 + k * 13), reach = .09 + k * .75, turn = R() * 7, arms = [];
-    for (let i = 0; i < rays; i++) {
-      let a = turn + (i + (R() - .5) * .6) / rays * Math.PI * 2, d = .006, px = Math.cos(a) * d, py = Math.sin(a) * d; const end = reach * (.4 + R() * .75), arm = [[px, py, d]];
-      const grow = (a, d, px, py, end, w, arm) => { while (d < end) { const s = .012 + R() * .035 + d * .08; a += (R() - .5) * .34; const qx = px + Math.cos(a) * s, qy = py + Math.sin(a) * s; lines.push([px, py, qx, qy, d, w * (1 - d / end * .75)]); d += s; px = qx; py = qy; arm?.push([px, py, d]); if (w > .6 && d > .04 && R() < .16 + k * .1) grow(a + (R() < .5 ? -1 : 1) * (.35 + R() * .5), d, px, py, d + (end - d) * (.25 + R() * .4), w * .55); } };
-      grow(a, d, px, py, end, 1, arm); arms.push(arm);
+import { SCREEN } from './tuning.js';
+const hard = ([a, b], k) => a + (b - a) * Math.max(0, k - SCREEN.from) / (1 - SCREEN.from);
+const BAND = .115; // cracks stay this close to the edge, as a part of the shorter side of the screen
+// Everything is measured from the corner that broke: side says which one it is
+const VERT = `attribute vec4 seg; attribute vec3 info; attribute vec2 corner; uniform vec2 res, side; uniform float px; varying vec3 c; varying float far;
+void main(){ float S=min(res.x,res.y); vec2 a=seg.xy*S, b=seg.zw*S, d=normalize(b-a+1e-5), n=vec2(-d.y,d.x); c=vec3(corner.y,info.z,info.y); far=info.x;
+  vec2 p=(corner.x<0.?a:b)+d*corner.x*.3*px+n*corner.y*(info.y*.8+.7)*px; p=mix(p,res-p,side); gl_Position=vec4(p.x/res.x*2.-1.,1.-p.y/res.y*2.,0.,1.); }`;
+const FRAG = `uniform float fade, reach; varying vec3 c; varying float far;
+void main(){ float e=1.-smoothstep(.3,1.,abs(c.x)), on=smoothstep(reach,reach*.72,far); gl_FragColor=vec4(mix(vec3(.05,.07,.09),vec3(.86,.92,.95),step(.42,c.y)),e*on*fade*(.4+.6*c.y)*(.35+.65*c.z)); }`;
+
+function pattern() {
+  const R = Math.random, seg = [], info = [], corner = [], idx = [], line = (x, y, u, v, d, w, g) => { const n = info.length / 3; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { seg.push(x, y, u, v); info.push(d, w, g); corner.push(a, b); } idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); };
+  // Runs along one edge (flip: down the side instead), drifting in and out of the band, with short splits that end at the edge
+  const run = (flip, x, y, len, w) => {
+    const put = (a, b, c, d, ...r) => flip ? line(b, a, d, c, ...r) : line(a, b, c, d, ...r); let d = Math.hypot(x, y), g = R(), to = BAND * (.2 + R() * .7); while (d < len) {
+      const s = .016 + R() * .04, k = R() < .22 ? (R() - .5) * .05 : 0, qx = x + s, qy = Math.max(.002, Math.min(BAND, y + (to - y) * .16 + (R() - .5) * .006 + k)); if (R() < .3) g = R(); if (R() < .16) to = BAND * (.1 + R() * .85); const thin = w * (1 - .65 * d / len); put(x, y, qx, qy, d, thin, g); d += s; x = qx; y = qy;
+      if (R() < .32) { let u = x, v = y, a = R() < .75 ? -(.5 + R() * .7) : .35 + R() * .3, h = R(); for (let i = 0, m = 2 + R() * 4; i < m && v > 0; i++) { const l = .01 + R() * .018, p = u + Math.cos(a) * l, q = Math.min(BAND, v + Math.sin(a) * l); put(u, v, p, q, d + i * .012, thin * .6, h); u = p; v = q; a += (R() - .5) * .4; } }
     }
-    for (let r = .016; r < reach * .5; r *= 1.5 + R() * .3) arms.forEach((arm, i) => { // broken rings between the rays
-      const next = arms[(i + 1) % rays], at = l => l.find(q => q[2] >= r), p = at(arm), q = at(next); if (p && q && R() < .72 - r) lines.push([p[0], p[1], q[0], q[1], r, .5]);
-    });
-    const chips = Array.from({ length: Math.round(k * 26) }, () => { const a = R() * 7, d = R() * R() * reach * .3, s = .003 + R() * .012 * (.5 + k); return [Math.cos(a) * d, Math.sin(a) * d, s, R() * 7, d]; });
-    // Glow, then dark edges, then bright cracks, then loose chips
-    const seg = [], info = [], corner = [], idx = [], quad = (l, w, kind, d) => { const n = corner.length / 2; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { seg.push(...l); info.push(d, w, kind, 0); corner.push(a, b); } idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); };
-    quad([0, 0, 0, 0], 0, 3, 0); for (const kind of [1, 0]) for (const l of lines) quad(l.slice(0, 4), l[5] > .66 ? 1 : l[5] > .36 ? .6 : .3, kind, l[4]);
-    for (const [cx, cy, s, a, d] of chips) { const n = corner.length / 2; for (let i = 0; i < 3; i++) { seg.push(cx + Math.cos(a + i * 2.1) * s, cy + Math.sin(a + i * 1.8) * s, 0, 0); info.push(d, 1, 2, 0); corner.push(0, 0); } idx.push(n, n + 1, n + 2); }
-    const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.BufferAttribute(new Float32Array(a), n); g.setAttribute('position', F(new Array(corner.length / 2 * 3).fill(0), 3)); g.setAttribute('seg', F(seg, 4)); g.setAttribute('info', F(info, 4)); g.setAttribute('corner', F(corner, 2)); g.setIndex(idx);
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, uniforms: { res: { value: this.res }, at: { value: new THREE.Vector2(x, y) }, far: { value: 0 }, px: { value: 1 }, k: { value: k }, fade: { value: 0 } } })); m.frustumCulled = false; this.scene.add(m);
-    this.all.push({ m, reach: reach * 1.2, t: 0, hold: .5 + k * 1.3, heal: 1.2 + k * 2.6 }); if (this.all.length > 4) this.drop(this.all.shift());
+  };
+  for (const flip of [false, true]) { const L = flip ? .5 + R() * .2 : .75 + R() * .3; run(flip, .012, .02 + R() * .02, L, 1); run(flip, .03, .055 + R() * .03, L * (.45 + R() * .3), .85); run(flip, .02, .005 + R() * .01, L * (.4 + R() * .3), .7); run(flip, .05, .08 + R() * .02, L * (.25 + R() * .25), .7); }
+  for (let i = 0; i < 16; i++) { let a = R() * 1.57, x = .02 + R() * .015, y = .02 + R() * .015, d = 0; const g = R(); for (let k = 0, m = 2 + R() * 3; k < m; k++) { const s = .008 + R() * .014, u = x + Math.cos(a) * s, v = y + Math.sin(a) * s; line(x, y, u, v, d, .7, g); d += s; x = u; y = v; a += (R() - .5) * .6; } } // the corner itself
+  const G = new THREE.BufferGeometry(), F = (a, n) => new THREE.BufferAttribute(new Float32Array(a), n); G.setAttribute('position', F(new Array(info.length).fill(0), 3)); G.setAttribute('seg', F(seg, 4)); G.setAttribute('info', F(info, 3)); G.setAttribute('corner', F(corner, 2)); G.setIndex(idx); return G;
+}
+
+export class Cracks {
+  constructor(calm) {
+    this.calm = calm; this.set = [0, 1, 2, 3].map(pattern); this.scene = new THREE.Scene(); this.cam = new THREE.Camera(); this.res = new THREE.Vector2(); this.k = this.hold = 0; this.level = .002; // one rehearsal too faint to see, to get the shader ready
+    this.u = { res: { value: this.res }, side: { value: new THREE.Vector2() }, px: { value: 1 }, fade: { value: 0 }, reach: { value: 1 } }; this.mesh = new THREE.Mesh(this.set[0], new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, uniforms: this.u })); this.mesh.frustumCulled = false; this.scene.add(this.mesh);
   }
-  drop(q) { this.scene.remove(q.m); q.m.geometry.dispose(); q.m.material.dispose(); }
-  clear() { this.all.forEach(q => this.drop(q)); this.all = []; }
+  // x: where the blow was, -1 left to 1 right; k: how hard, 0 to 1. More blows while it still shows only make it last and reach a little further: it never flashes twice.
+  hit(x, k) {
+    if (k < SCREEN.from) return;
+    if (this.level > .2 || this.level > .03 && this.hold > 0) this.k = Math.min(1, Math.max(this.k, k) + Math.min(this.k, k) * .15); else { this.k = k; this.on = 0; if (this.level < .03) { this.mesh.geometry = this.set[Math.random() * this.set.length | 0]; this.u.side.value.set(x + (Math.random() - .5) * .6 > 0 ? 1 : 0, Math.random() < .35 ? 1 : 0); this.u.reach.value = hard(SCREEN.reach, k) * .7; } } // nearly gone counts as gone, but the same cracks come back rather than jump to another corner
+    this.hold = Math.max(this.hold, Math.min(hard(SCREEN.hold, this.k), SCREEN.most - (this.on || 0))); // rapid crashes can't keep it up for ever
+  }
+  clear() { this.hold = this.level = 0; }
   frame(dt, renderer) {
-    if (!this.all.length) return; this.all = this.all.filter(q => { q.t += dt; const on = q.t < q.hold + q.heal; if (!on) this.drop(q); return on; }); if (!this.all.length) return; renderer.getDrawingBufferSize(this.res);
-    for (const q of this.all) { const u = q.m.material.uniforms, heal = Math.max(0, (q.t - q.hold) / q.heal); u.far.value = this.calm ? q.reach : q.reach * Math.min(1, q.t / .09) * (1 - heal * heal * (3 - 2 * heal)); u.px.value = this.res.x / innerWidth; u.fade.value = Math.min(1, (1 - heal) * (this.calm ? 1 : 2.2)) * (q.faint || 1); }
+    if (this.level < .001 && this.hold <= 0) return; const up = this.hold > 0; this.hold -= dt; this.on = (this.on || 0) + dt; const u = this.u;
+    this.level = up ? Math.min(1, this.level + dt / .07) : this.level - Math.max(this.level * dt * SCREEN.fade, dt * .25); if (this.level <= .001) { this.level = 0; return; }
+    u.reach.value += (hard(SCREEN.reach, this.k) - u.reach.value) * Math.min(1, dt * 5); renderer.getDrawingBufferSize(this.res); u.px.value = Math.max(1, this.res.x / innerWidth); u.fade.value = this.level * hard(SCREEN.strength, this.k);
     const auto = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(null); renderer.render(this.scene, this.cam); renderer.autoClear = auto;
   }
 }

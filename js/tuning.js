@@ -60,7 +60,7 @@ export const ENGINES = {
 export const POLICE = {
   sight: 85, view: 1.5, hear: 16, // how far they see, how far to each side of straight ahead (radians), and how close they notice anything
   heavy: .3, reckless: 3, window: 10, // a crash this hard is a crime; so are this many smaller incidents within this many seconds
-  cruisers: [2, 3, 4], escalate: [32, 45], // patrol cars at each severity, and how long until it goes up by itself
+  cruisers: [2, 2, 3, 4, 5], escalate: [16, 16, 45, 35], // patrol cars at each star, and how many seconds until the next star comes by itself. Heavy crashes bring it closer
   chase: 1.12, catchUp: .3, // engine tuning, and how much extra when they are far behind
   tough: .8, resupply: 11, // how much of each blow counts against them, and how long until a wrecked cruiser is replaced
   ram: 34, back: 1.15, // from how far they line up a hit, and how long they fall back afterwards
@@ -77,3 +77,31 @@ export const TALK = { reach: 2.6, leave: 4.2, patience: 7, memory: 4 };
 
 // Null Beach. people, lite: how many live there on a computer and on a phone, rest: how long they lie about (seconds), wake: they only move, and are only drawn, when you are south of this line
 export const BEACH = { people: 104, lite: 30, rest: [35, 110], wake: 20, court: { x: 128, z: 291 }, fire: { x: -64, z: 281 }, towers: [-230, -140, 90, 190], carts: [-150, -40, 104, 190] };
+
+// The sound of the city around you. gain: everything together; foot, car, open: how much of it you hear on foot, in a closed car, and in an open car or on a bike;
+// the next line: how loud each layer can get; horn, siren, gull, chat: seconds between two of them, shortest and longest; passing: how many moving cars you hear one by one, and how far
+export const STREETLIFE = {
+  gain: 1, foot: 1, car: .24, open: .5, phones: .4,
+  road: .5, crowd: .5, waves: .6, birds: .2, chatter: .5, gulls: .16, cars: .5, steps: .3, others: .11,
+  horn: [14, 46], siren: [80, 210], gull: [7, 24], chat: [5, 15], passing: 4, reach: 42,
+};
+
+// Extra looks on top of the painted picture. Each has four numbers, one per graphics level: ray traced, painted, fast, plain. 0 turns it off there.
+export const LOOK = {
+  grade: [1, 1, 0, 0], // warm sunsets, cool nights: how far the colours move with the time of day
+  haze: [1, 1, 0, 0], // air that thickens with distance and lights up towards a low sun
+  shafts: [1, .8, 0, 0], // beams of light between buildings and trees when the sun is in view
+  wet: [34, 14, 0, 0], // steps to look for reflections on wet streets. The ray traced level always has them, the painted one only when it is wet
+  lamps: [1, 1, .7, 0], // light under street lamps, stronger in rain and fog
+  ripples: [1, 1, 0, 0], // rings where rain falls into puddles
+  spray: [1, 1, .5, 0], // water thrown up behind tyres
+  glow: [1, 1, 0, 0], // a little more bloom at night and on wet streets
+};
+
+// Cracks along the edge of the screen after a crash. A crash is rated 0 to 1; from: anything lighter leaves the screen alone (driving into a wall at 30 km/h is about .3, at 50 about .6)
+// Pairs go from the lightest crash that counts to the hardest. hold: seconds they stay; reach: how far along the edges they run; strength: how clear they are.
+// fade: how quickly they go afterwards, higher is quicker; most: several crashes in a row can't hold them longer than this, in seconds
+export const SCREEN = { from: .2, hold: [1, 1.7], reach: [.42, .85], strength: [.64, .82], fade: 2.2, most: 2.6 };
+
+// How people move. arms: how far they swing, sway: how much the hips go from side to side (1 is what is measured on real people)
+export const GAIT = { arms: 1, sway: 1 };

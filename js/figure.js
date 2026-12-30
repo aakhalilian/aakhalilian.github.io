@@ -1,6 +1,7 @@
 // People. Four bodies (man, woman, older man, older woman), each carrying a wardrobe of hair, clothes and things to hold.
 // One draw call per body: the vertex shader picks what each person wears and swings their arms and legs.
 import * as THREE from '../lib/three.js';
+import { manner } from './gait.js';
 
 const SKIN = 1, TOP = 2, LOW = 3, HAIR = 4, HAIRDO = 0, FACE = 1, CARRY = 2, OUTFIT = 3;
 const on = (...ids) => ids.reduce((m, i) => m + 2 ** i, 0), tmp = new THREE.Color();
@@ -83,7 +84,11 @@ function build(female, old, lo) {
   const V = F ? [1.17, 1.2, 1.24, 1.28, 1.32, 1.36, 1.4, 1.44, 1.47] : [1.1, 1.14, 1.18, 1.22, 1.26, 1.3, 1.34, 1.38, 1.42, 1.46]; add(front(t => .006 + t * (F ? .042 : .05), 0, V), 0, '#f3f1ea', { g: OUTFIT, m: suit });
   if (!F && !old) add(front(t => (t < .15 ? .008 + t * .08 : .021 - t * .009), .008, V), 0, '#a8322c', { g: OUTFIT, m: on(1) });
   if (!F || old) add(box(.034, .03, .012, 0, .955, .118 + belly * 1.6), 0, '#c9b27a', { g: OUTFIT, m: F ? 0 : on(0, 3) });
-  if (!F && !old) add(egg(.105, .1, .07, 0, 1.41, -.115), TOP, '#eee8e4', { g: OUTFIT, m: on(3) }); // hood
+  if (!F && !old) { // a hood, down: cloth lying along the back, gathered round the neck
+    const k = { g: OUTFIT, m: on(3) }, back = y => { let i = 0; while (i < skinny.length - 2 && y > skinny[i + 1][0]) i++; const [a, b] = [skinny[i], skinny[i + 1]], t = (y - a[0]) / (b[0] - a[0]), m = q => (a[q] || 0) + ((b[q] || 0) - (a[q] || 0)) * t; return m(3) - m(2); };
+    add(rings([[1.262, .014, .01], [1.275, .045, .017], [1.305, .074, .024], [1.35, .096, .031], [1.4, .108, .038], [1.44, .106, .042], [1.475, .09, .036]].map(([y, w, d]) => [y, w, d, back(y) + .012]), S(14, 8)), TOP, '#e9e2dc', k);
+    add(rings([[1.44, .098, .07, -.022], [1.468, .1, .082, -.024], [1.49, .088, .078, -.02], [1.502, .066, .062, -.012]], S(14, 8)), TOP, '#f3eee9', k);
+  }
   if (F && old) add(rings([[1.42, .09, .085], [1.47, .085, .08], [1.5, .062, .06]], 12), 0, '#d98fa6', { g: OUTFIT, m: on(1) }); // scarf
 
   /* arms and hands, legs and shoes */
@@ -111,15 +116,16 @@ function build(female, old, lo) {
 }
 
 /* ---------- drawing ---------- */
-const HEAD = `attribute vec3 tone; attribute vec4 pa; attribute vec3 pb; attribute vec4 pose; attribute vec4 look; attribute vec4 cols; attribute vec4 more;
+const HEAD = `attribute vec3 tone; attribute vec4 pa; attribute vec3 pb; attribute vec4 pose; attribute vec4 look; attribute vec4 cols; attribute vec4 more; attribute vec4 gait; attribute vec2 aux;
 vec3 unpackHex(float v){ vec3 c=vec3(floor(v/65536.),floor(mod(v,65536.)/256.),mod(v,256.))/255.; return pow(c,vec3(2.2)); }
 void turn(inout vec3 p,inout vec3 n,float y,float a){ float s=sin(a),c=cos(a); p.y-=y; p=vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c); p.y+=y; n=vec3(n.x,n.y*c-n.z*s,n.y*s+n.z*c); }
 void figure(inout vec3 p,inout vec3 n){
   if(pa.y>-.5){ float v=pa.y<.5?look.x:pa.y<1.5?look.y:pa.y<2.5?look.z:look.w; if(mod(floor(pa.z/exp2(v)+.001),2.)<.5){ p=vec3(0.,.9,0.); return; } }
   float l=pa.w,up=smoothstep(.92,1.12,p.y),hd=l<.5?smoothstep(1.47,1.55,p.y):0.;
-  if(l>.5&&l<2.5){ bool leg=l<1.5; float a=leg?mix(pose.x,pose.y,pb.x):mix(pose.z,pose.w,pb.x),k=leg?mix(more.x,more.y,pb.x):-.2-max(0.,-a)*.8; turn(p,n,pb.z,k*(1.-smoothstep(pb.z-.08,pb.z+.08,p.y))); turn(p,n,pb.y,a); up=leg?0.:1.; }
-  else if(l>2.5) p.z+=sign(p.z)*abs(sin(pose.x))*.34*clamp((.95-p.y)/.45,0.,1.);
-  turn(p,n,1.5,-more.z*.75*hd); turn(p,n,.95,more.z*up);
+  if(l>.5&&l<2.5){ bool leg=l<1.5; if(leg) turn(p,n,.075,mix(gait.x,gait.y,pb.x)*(1.-smoothstep(.08,.15,p.y))); else p.x+=(1.-2.*pb.x)*aux.y*clamp((1.13-p.y)/.35,0.,1.); float a=leg?mix(pose.x,pose.y,pb.x):mix(pose.z,pose.w,pb.x),k=leg?mix(more.x,more.y,pb.x):mix(gait.z,gait.w,pb.x); turn(p,n,pb.z,k*(1.-smoothstep(pb.z-.08,pb.z+.08,p.y))); turn(p,n,pb.y,a); up=leg?0.:1.; }
+  else if(l>2.5) p.z+=(p.z>0.?max(0.,-sin(min(pose.x,pose.y))):-max(0.,sin(max(pose.x,pose.y))))*.36*clamp((.95-p.y)/.45,0.,1.); // a skirt goes with the leg in front and the leg behind
+  float tw=more.w*up*(1.-hd),ts=sin(tw),tc=cos(tw); p.xz=vec2(p.x*tc+p.z*ts,p.z*tc-p.x*ts); n.xz=vec2(n.x*tc+n.z*ts,n.z*tc-n.x*ts);
+  turn(p,n,1.5,-more.z*.75*hd); p.x+=aux.x*(smoothstep(0.,.9,p.y)-.6*smoothstep(1.,1.5,p.y)); turn(p,n,.95,more.z*up);
 }\n`;
 const patch = (s, colour) => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + HEAD + (colour ? 'varying vec3 vHue;' : ''));
@@ -136,10 +142,11 @@ const geometry = (kind, lo) => (geos[kind + lo] ||= build(/woman/.test(kind), /o
 export class Figures {
   constructor(parent, kind, lo, cap) {
     mat ||= Object.assign(new THREE.MeshStandardMaterial({ roughness: .78 }), { onBeforeCompile: s => patch(s, true), customProgramCacheKey: () => 'figure' }); depth ||= Object.assign(new THREE.MeshDepthMaterial(), { onBeforeCompile: s => patch(s, false), customProgramCacheKey: () => 'figure-depth' });
-    const g = new THREE.BufferGeometry(), src = geometry(kind, lo); g.setIndex(src.index); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); this.a = ['pose', 'look', 'cols', 'more'].map(k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; });
+    const g = new THREE.BufferGeometry(), src = geometry(kind, lo); g.setIndex(src.index); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); this.a = ['pose', 'look', 'cols', 'more', 'gait', 'aux'].map((k, i) => { const n = i < 5 ? 4 : 2, a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; });
     const m = this.mesh = new THREE.InstancedMesh(g, mat, cap); m.customDepthMaterial = depth; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parent.add(m); this.n = 0; this.cap = cap;
   }
-  put(matrix, who, legL, legR, armL, armR, kneeL, kneeR) { if (this.n >= this.cap) return; const i = this.n++, [p, l, c, m] = this.a; this.mesh.setMatrixAt(i, matrix); p.setXYZW(i, legL, legR, armL, armR); l.setXYZW(i, ...who.look); c.setXYZW(i, ...who.cols); m.setXYZW(i, kneeL, kneeR, who.bend, 0); }
+  // The numbers are in the order of POSE in gait.js; leave the later ones out for a simple pose
+  put(matrix, who, legL, legR, armL, armR, kneeL, kneeR, ankL = 0, ankR = 0, elbL = -.2 - Math.max(0, -armL) * .8, elbR = -.2 - Math.max(0, -armR) * .8, twist = 0, sway = 0, hands = 0, lean = 0) { if (this.n >= this.cap) return; const i = this.n++, [p, l, c, m, g, x] = this.a; this.mesh.setMatrixAt(i, matrix); p.setXYZW(i, legL, legR, armL, armR); l.setXYZW(i, ...who.look); c.setXYZW(i, ...who.cols); m.setXYZW(i, kneeL, kneeR, who.bend + lean, twist); g.setXYZW(i, ankL, ankR, elbL, elbR); x.setXY(i, sway, hands); }
   send() { const m = this.mesh; m.count = this.n; m.visible = this.n > 0; if (this.n) { m.instanceMatrix.needsUpdate = true; for (const a of this.a) a.needsUpdate = true; } this.n = 0; }
 }
 
@@ -154,5 +161,5 @@ export function someone() {
   if (kind === 'man') { const o = odds({ 0: 36, 1: 20, 2: 20, 3: 24 }), c = o === 1 ? pick(SUITS) : pick(TOPS); who = dress([odds({ 0: 3, 1: 4, 2: 2, 3: 2 }), odds({ 0: 45, 1: 12, 2: o === 2 ? 40 : 18, 3: 26 }), odds({ 0: 55, 1: o === 1 ? 0 : 20, 2: 12, 3: 13 }), o], skin, c, o === 1 ? c : pick(JEANS), hair); size = .955 + Math.random() * .085; }
   else if (kind === 'woman') { const o = odds({ 0: 30, 1: 30, 2: 20, 3: 20 }), c = o === 1 ? pick(DRESSES) : o === 3 ? pick([...SUITS, '#c9b99a', '#b5414a']) : pick(TOPS); who = dress([odds({ 0: 5, 1: o === 2 ? 9 : 3, 2: 3, 3: 2 }), odds({ 0: 35, 1: 10, 2: 28, 3: 27 }), odds({ 0: 42, 1: 12, 2: o === 2 ? 0 : 32, 3: 14 }), o], skin, c, o === 2 ? pick(['#1f2226', '#2c3a55', '#5a4b8a', '#2f5d56']) : o === 3 ? c : pick(JEANS), hair); size = .9 + Math.random() * .075; }
   else { const w = kind === 'oldwoman'; who = dress([odds({ 0: 3, 1: 3, 2: 3, 3: w ? 2 : 0 }), odds(w ? { 0: 35, 1: 45, 3: 20 } : { 0: 25, 1: 45, 3: 30 }), odds({ 0: 45, 2: w ? 30 : 8, 3: 30 }), odds({ 0: 1, 1: 1 })], skin, pick(SOFT), pick(['#4a4a4e', '#6b5f52', '#3b4658', '#7a6a72']), pick(GREYS), .1 + Math.random() * .16); size = (w ? .87 : .92) + Math.random() * .05; v = .62 + Math.random() * .3; }
-  return { kind, who, v, size };
+  return { kind, who, v, size, st: Math.random(), walk: manner(kind[0] === 'o', /woman/.test(kind)) };
 }

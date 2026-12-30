@@ -1,0 +1,11 @@
+All recordings are in the public domain or CC0, from Wikimedia Commons (commons.wikimedia.org).
+They were cut, filtered and made to loop for this game.
+
+crowd.mp3   "1 minute at the alexa mall in berlin.ogg" by thore (public domain, pdsounds.org)
+voices.mp3  "Restaurant ambience.ogg" by stephan (public domain, pdsounds.org)
+road.mp3    "Trafico (largo)(1).wav" by MiguelGHdz (CC0) and "Sunday in the city street noise1.ogg" by cori (public domain, pdsounds.org)
+waves.mp3   "Beach sounds South Carolina.ogg" by Anthropic42 at English Wikipedia (public domain)
+birds.mp3   "Birdsong mild sunny day.ogg" by stephan (public domain, pdsounds.org)
+gulls.mp3   "Gull 1.ogg" and "Gull 2.ogg" by avphillips (public domain, pdsounds.org)
+
+Footsteps, passing cars, distant horns and sirens are made in the browser, see js/ambience.js.
