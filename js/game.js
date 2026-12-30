@@ -38,7 +38,7 @@ const RACE = [[6, 7], [4, 7], [2, 7], [1, 7], [1, 5], [1, 3], [3, 3], [4, 3], [4
 export class Game {
   constructor(canvas, about) { this.canvas = canvas; this.about = about; }
   async build() {
-    const canvas = this.canvas, { site, projects, places, calm, lite, save, on } = this.about; canvas.style.visibility = 'hidden'; this.redraw = 2; this.tried = null;
+    const canvas = this.canvas, { site, projects, places, calm, lite, save, at, on } = this.about; this.at = at; canvas.style.visibility = 'hidden'; this.redraw = 2; this.tried = null;
     this.on = on; this.touchy = lite; this.calm = calm; this.save = save; this.started = false; this.paused = false; this.time = 0; this.keys = new Set(); this.touch = { x: 0, y: 0 };
     this.stops = [...projects.map((p, i) => ({ ...p, kind: 'project', spot: PROJECT_SPOTS[i] })), ...places.map((p, i) => ({ ...p, kind: 'place', spot: PLACE_SPOTS[i] }))].filter(s => s.spot);
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -55,7 +55,7 @@ export class Game {
     this.camPos = new V3(); this.camAt = new V3(); this.makeLights(); this.makeMarkers(); this.makeFx();
     this.found = new Set(save.found); this.coins = new Set(save.coins); this.best = save.best || 0; this.markers.forEach(m => this.paintMarker(m)); this.coinMeshes.forEach((m, i) => m.visible = !this.coins.has(i)); if (this.coins.size === COINS.length) this.reward(false);
     this.tips = new Tips(this, document.getElementById('tip'), save.tips); this.bindInput(canvas); this.firstQ = +(new URLSearchParams(location.search).get('q') ?? (lite ? 2 : 0)); this.lockQ = new URLSearchParams(location.search).has('q');
-    addEventListener('resize', () => this.resize()); document.addEventListener('visibilitychange', () => { this.redraw = 2; }); this.dpr = 1; this.resize(); this.last = performance.now(); this.slow = 0; this.frames = 0;
+    addEventListener('resize', () => this.resize()); document.addEventListener('visibilitychange', () => { this.redraw = 2; if (document.hidden) this.remember(); }); addEventListener('pagehide', () => this.remember()); this.dpr = 1; this.resize(); this.last = performance.now(); this.slow = 0; this.frames = 0;
   }
   // Shaders compile in the background, so the page never freezes while the city is being built.
   async ready() { this.sky.update(0, new V3()); this.updateLights(); this.camera(0); this.fleet.draw(this.vehicles, this.lot, this.cam.position, this.sight); /* so every kind of car is there to get ready */ const q = this.firstQ; await this.setQuality(Math.max(q, 2)); await rehearse(this.renderer, this.scene, this.cam, null, breathe); this.last = performance.now(); this.frame(this.last); await breathe(); this.canvas.style.visibility = ''; this.renderer.setAnimationLoop(t => this.frame(t)); if (q < 2) this.setQuality(q).catch(e => console.warn('Staying on fast graphics', e)); } // the plain picture shows at once, the painted one takes over when it is ready
@@ -171,7 +171,26 @@ export class Game {
       x: clamp((k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0) + t.x, -1, 1), up: k('KeyW') || k('ArrowUp') ? 1 : 0, down: k('KeyS') || k('ArrowDown') ? 1 : 0, y: t.y, gas: t.gas ? 1 : 0, brake: t.brake ? 1 : 0, act: k('Space') || !!t.hand, go: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].some(k) || Math.hypot(t.x, t.y) > .3, run: k('ShiftLeft') || k('ShiftRight') || Math.hypot(t.x, t.y) > .92, boost: k('ShiftLeft') || k('ShiftRight') || !!t.boost };
   }
 
-  start() { this.started = true; this.paused = false; this.sky.slow = false; this.sound.start(this.p.car); this.blend = 0; this.last = performance.now(); }
+  start() { const first = !this.started; this.started = true; this.paused = false; this.sky.slow = false; this.blend = 0; if (first && this.at) this.resume(this.at); this.sound.start(this.p.car); this.last = performance.now(); }
+  // Remember where you are, so the next visit goes on from there. Not in the air, in the sea, in a race or under arrest: then the last good place counts.
+  remember() {
+    const p = this.p, c = p.car, H = this.home, o = c || this.walker, n = v => Math.round(v * 100) / 100; if (!this.started || this.locked || this.sinking || this.race || this.scope || !c && this.walker.seat || c && (c.air || c.state === 'dead') || !this.safe(o.x, o.z) || Math.abs(o.y - groundHeight(o.x, o.z)) > .6) return;
+    const at = { x: n(o.x), z: n(o.z), h: n(wrap(o.h)), ride: c ? c === H ? 'own' : c.type : '', paint: c && c !== H ? '#' + c.color.getHexString() : '', home: c === H || H.state === 'dead' || !this.safe(H.x, H.z) ? null : [n(H.x), n(H.z), n(wrap(H.h))] }, s = JSON.stringify(at); if (s !== this.kept) { this.kept = s; this.on.keep(s); }
+  }
+  safe(x, z) { return Number.isFinite(x) && Number.isFinite(z) && Math.abs(x) < 1500 && Math.abs(z) < 1500 && !outOfBounds(x, groundHeight(x, z), z); }
+  // Back to where you were, in what you were driving, with your own car where you left it. The city may have changed since: if something stands there now, you start next to it.
+  resume(s) {
+    const { x, z, h } = s, p = this.p, H = this.home, w = this.walker; if (!this.safe(x, z) || !Number.isFinite(h)) return; this.world.grow(x, z, 200); let c = s.ride === 'own' ? H : null;
+    if (s.ride && !c && Object.hasOwn(TYPES, s.ride) && s.ride !== 'police') { c = new Vehicle(this.scene, s.ride, x, z, h, /^#[0-9a-f]{6}$/i.test(s.paint) ? s.paint : undefined); c.empty = true; this.vehicles.push(c); }
+    if (c !== H) { H.mode = 'parked'; const q = s.home; if (Array.isArray(q) && this.safe(q[0], q[1]) && Number.isFinite(q[2]) && !this.world.col.blocked(q[0], groundHeight(q[0], q[1]) + .5, q[1], .8)) { this.makeRoom(q[0], q[1], H); Object.assign(H, { x: q[0], z: q[1], h: q[2], y: groundHeight(q[0], q[1]) }); } H.sync(1); p.car = c; w.root.visible = !c; }
+    if (c) { c.mode = 'player'; this.told = c.state; this.makeRoom(x, z, c); } this.placeAt(x, z, h); if (!c) { this.look.yaw = h; this.look.pitch = .1; } else c.sync(1); for (const m of this.markers) if (Math.hypot(m.x - x, m.z - z) < 6) m.dismissed = true; // you have just read that one
+    const y = groundHeight(x, z), shut = c ? c.circles.some(o => this.world.col.blocked(x + Math.sin(h) * o, y + .3, z + Math.cos(h) * o, c.rad * .7)) : this.world.col.blocked(x, y + .3, z, .2); if (!shut) this.on.toast('Resumed from your last commit'); else if (c) this.recover('Resumed close to your last commit'); else this.ashore('Resumed close to your last commit');
+  }
+  // Take away whatever is parked or driving where one of your cars has to stand
+  makeRoom(x, z, mine) {
+    for (const s of this.lot.all) if (!s.v && Math.hypot(s.x - x, s.z - z) < 6) s.gone = true;
+    for (const v of this.vehicles) if (v !== mine && v !== this.home && v !== this.p.car && v.mode !== 'off' && Math.hypot(v.x - x, v.z - z) < 7) { if (this.traffic.cars.includes(v)) this.traffic.place(v, { x, z }); else if (v.spot) v.spot.gone = v.dead = true, v.root.visible = false; } this.vehicles = this.vehicles.filter(v => !v.dead || v === this.home);
+  }
   setPaused(p) { this.paused = p; this.redraw = 2; this.keys.clear(); Object.assign(this.touch, { x: 0, y: 0, gas: 0, brake: 0, hand: 0, boost: 0 }); this.sound.horn(false); }
 
   // Step out of the car, on whichever side is free
@@ -189,7 +208,7 @@ export class Game {
     if (this.locked || this.talk.active || this.rise()) return; const p = this.p; if (p.car) { if (p.car.speed > 7) return this.on.toast('Slow down to get out'); this.leave(); }
     else {
       const w = this.walker, reach = this.vehicles.map(v => [v.mode === 'off' ? 1e9 : v.reach(w.x, w.z), v]).sort((a, b) => a[0] - b[0]), n = reach.find(q => q[1].type !== 'police'); if (n[0] > 2.8) return this.on.toast(reach[0][0] <= 2.8 ? 'Permission denied: police cars are read only' : 'Nothing to drive close enough'); if (n[1].state === 'dead') return this.on.toast('This one has crashed for good');
-      const c = p.car = n[1]; this.told = c.state; this.police.theft(c); if (c.mode === 'lane' || c.mode === 'loose') this.traffic.release(c); c.mode = 'player'; c.empty = true; c.steer = 0; w.root.visible = false; this.look.yaw = this.look.pitch = 0; this.look.idle = 9; this.sound.seat(c); this.on.car(c.name);
+      const c = p.car = n[1]; this.told = c.state; this.police.theft(c); if (c.mode === 'lane' || c.mode === 'loose') this.traffic.release(c); c.mode = 'player'; c.empty = true; c.steer = c.hands = 0; w.root.visible = false; this.look.yaw = this.look.pitch = 0; this.look.idle = 9; this.sound.seat(c); this.on.car(c.name);
     }
   }
   recover(msg) {
@@ -211,8 +230,7 @@ export class Game {
       if (this.world.col.blocked(q, 1, r, .6) || this.markers.some(m => Math.hypot(m.x - q, m.z - r) < 12)) continue; best = { d, wx: q, wz: r, cx: ns ? X + a * kerb : q, cz: ns ? r : Z + a * kerb, h: ns ? a > 0 ? Math.PI : 0 : a > 0 ? Math.PI / 2 : -Math.PI / 2 };
     }
     if (!inCity(x, z)) { best = null; const q = [0, 0, 0, 0, 0]; for (const e of NET.edges) if (!e.crooked && !e.bridge && Math.hypot(e.mx - x, e.mz - z) < 160 + e.L / 2 || e === NET.city[0]) for (let s = 16; s < e.L - 16; s += 6) for (const way of [1, -1]) { along2(e, way, s, q); const [X, Z, , dx, dz] = q, a = e.w + (e.walk || 1.5) * .7, b = e.w - H.t.W / 2 - .25, wx = X - dz * a, wz = Z + dx * a, d = Math.abs(Math.hypot(wx - x, wz - z) - (called ? 7 : 22)); if (best && d >= best.d || this.world.col.blocked(wx, groundHeight(wx, wz) + 1, wz, .6)) continue; best = { d, wx, wz, cx: X - dz * b, cz: Z + dx * b, h: Math.atan2(dx, dz) }; } }
-    const { wx, wz, cx, cz, h } = best; H.repair(); for (const s of this.lot.all) if (!s.v && Math.hypot(s.x - cx, s.z - cz) < 6) s.gone = true;
-    for (const v of this.vehicles) if (v !== H && v.mode !== 'off' && Math.hypot(v.x - cx, v.z - cz) < 7) { if (this.traffic.cars.includes(v)) this.traffic.place(v, { x: cx, z: cz }); else if (v.spot) v.spot.gone = v.dead = true, v.root.visible = false; } this.vehicles = this.vehicles.filter(v => !v.dead || v === H);
+    const { wx, wz, cx, cz, h } = best; H.repair(); this.makeRoom(cx, cz, H);
     Object.assign(H, { mode: 'parked', x: cx, z: cz, h, y: groundHeight(cx, cz), vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, air: false, pitch: 0, roll: 0, nitro: 1 }); H.sync(1); this.cracks.clear(); const to = Math.atan2(cx - wx, cz - wz); if (called && Math.hypot(cx - x, cz - z) < 45) this.on.fade(); else { this.placeAt(wx, wz, to); this.look.yaw = to; this.look.pitch = .1; } this.on.toast('Your Hotfix GT has been rolled back and is waiting');
   }
   placeAt(x, z, h, msg) {
@@ -250,7 +268,7 @@ export class Game {
     if (c.state === 'severe') this.on.alert('VEHICLE INTEGRITY: CRITICAL', 'warn'); else if (c.state === 'failing') this.on.alert('WARNING: VEHICLE SYSTEM FAILURE IMMINENT', 'bad'); else if (c.state === 'dead') { this.on.alert('VEHICLE IMMOBILIZED', 'bad', 5); if (!this.police.wanted) this.on.toast(this.touchy ? 'Repair fixes it, or get out and find another ride' : 'R repairs it, F gets you out to find another ride'); }
   }
   logic(dt) {
-    const p = this.p; this.played += dt; this.near = null; this.report(); this.police.update(dt); if (this.locked) { this.offer = null; this.tips.update(dt); return; } if ((this.lookIn = (this.lookIn || 0) - dt) <= 0) { this.lookIn = .3; const w = this.walker; this.ride = p.car ? null : this.vehicles.find(v => v.mode !== 'off' && v.type !== 'police' && v.state !== 'dead' && Math.abs(v.x - w.x) < 9 && Math.abs(v.z - w.z) < 9 && v.reach(w.x, w.z) < 2.8); }
+    const p = this.p; this.played += dt; if ((this.keepIn = (this.keepIn ?? 2) - dt) <= 0) { this.keepIn = 2; this.remember(); } this.near = null; this.report(); this.police.update(dt); if (this.locked) { this.offer = null; this.tips.update(dt); return; } if ((this.lookIn = (this.lookIn || 0) - dt) <= 0) { this.lookIn = .3; const w = this.walker; this.ride = p.car ? null : this.vehicles.find(v => v.mode !== 'off' && v.type !== 'police' && v.state !== 'dead' && Math.abs(v.x - w.x) < 9 && Math.abs(v.z - w.z) < 9 && v.reach(w.x, w.z) < 2.8); }
     const w0 = this.walker.seat; for (const m of this.markers) {
       const d = Math.hypot(m.x - p.x, m.z - p.z); m.g.visible = !(m.race && this.race); m.sp.visible = d > 15; if (d < 3.6 && p.y < 2 && !this.race && !this.talk.active) { this.near = m; const slow = p.car ? p.car.speed < 1 : this.walker.v < .5; m.dwell = slow ? (m.dwell || 0) + dt : 0; if (m.stop && !m.dismissed && m.dwell > .45 && !w0) this.open(m); } else if (d > 6) { m.dismissed = false; m.dwell = 0; }
     }
@@ -289,12 +307,12 @@ export class Game {
       this.police.drive(dt); this.street.drive(dt); this.sync();
     }
     for (const v of this.vehicles) if (v !== c && v.mode === 'loose' && !this.traffic.cars.includes(v)) { v.coast(dt, this.world, this.fx); v.sync(dt); if (v.speed < .05 && !v.air) v.mode = 'parked'; }
-    const near = this.crowd.p.filter(q => q.hop <= 0 && Math.abs(q.x - p.x) < 200 && Math.abs(q.z - p.z) < 200); this.traffic.update(dt, this.world, p, [...this.vehicles, ...near, ...(c ? [] : [this.walker])], this.fx); collideCars(this.vehicles, this.traffic, this.fx); if (c && this.started) { this.sync(); c.root.position.set(c.x, c.y, c.z); }
+    const near = this.crowd.p.filter(q => q.hop <= 0 && Math.abs(q.x - p.x) < 200 && Math.abs(q.z - p.z) < 200); this.traffic.update(dt, this.world, p, [...this.vehicles, ...near, ...(c ? [] : [this.walker])], this.fx); collideCars(this.vehicles, this.traffic, this.fx); if (!this.started) Object.assign(c, { x: 2.6, z: 222, h: Math.PI, vx: 0, vz: 0, yaw: 0 }); /* nobody pushes your car away while you read the title */ if (c && this.started) { this.sync(); c.root.position.set(c.x, c.y, c.z); }
   }
   frame(now) {
     const raw = Math.max(0, now - this.last) / 1000; this.last = now; const dt = Math.min(raw, .05); this.watchSpeed(raw);
     if (!this.paused || !this.time) { // always draw one real frame, even if a dialog is already open
-      this.time += dt; const n = dt > .02 ? 2 : 1; for (let i = 0; i < n; i++) this.simulate(dt / n); this.beach.update(dt); this.corner.update(dt); this.world.bridge.update(dt, this); this.world.tend(dt, this); this.world.grow(this.p.x, this.p.z, 3); this.world.trim(this.cam.position); this.world.bob?.(this.p.x, this.p.z); this.crowd.update(dt, this.vehicles, this.p, this.cam.position, this.sight); if (this.started) this.logic(dt); this.debug?.tick(dt); this.updateFx(dt);
+      this.time += dt; const n = dt > .02 ? 2 : 1; for (let i = 0; i < n; i++) this.simulate(dt / n); this.beach.update(dt); this.corner.update(dt); this.world.bridge.update(dt, this); this.world.tend(dt, this); { const q = !this.started && this.at && this.safe(this.at.x, this.at.z) ? this.at : this.p; this.world.grow(q.x, q.z, 3); } /* before you start, the place you will go on from comes first */ this.world.trim(this.cam.position); this.world.bob?.(this.p.x, this.p.z); this.crowd.update(dt, this.vehicles, this.p, this.cam.position, this.sight); if (this.started) this.logic(dt); this.debug?.tick(dt); this.updateFx(dt);
       this.sky.update(dt, this.started ? this.p : this.camAt.clone().setY(0)); this.world.update(dt, this.sky, this.time); this.updateLights(); this.camera(dt); this.on.hud(dt);
     }
     const hp = this.walker.phones, ride = this.p.car, head = !ride ? this.walker.torso : ride.t.quiet ? ride.riders[1] : null; hp.visible = !!this.sound.phones && !!head; if (head && hp.parent !== head) { head.add(hp); hp.position.set(0, 0, ride ? .12 : 0); hp.rotation.x = 0; }
@@ -316,7 +334,7 @@ export class Game {
       L.idle += dt; const c = p.car;
       if (c) {
         if (L.idle > 1.6 && c.speed > 3) { const k = Math.exp(-dt * 2.6); L.yaw *= k; L.pitch *= k; } const v = c.speed, drift = v > 6 ? wrap(Math.atan2(c.vx, c.vz) - c.h) : 0, head = Math.abs(drift) < 1.4 ? drift * .45 : 0;
-        this.cy = this.cy === undefined || this.snap ? c.h : this.cy + wrap(c.h + head - this.cy) * (1 - Math.exp(-dt * 5.5)); const y = this.cy + L.yaw, m = this.camMode;
+        this.cy = this.cy === undefined || this.snap ? c.h : this.cy + wrap(c.h + head - (c.t.bike ? c.yaw * .13 : 0) - this.cy) * (1 - Math.exp(-dt * 5.5)); /* on a bike you look where you are going to turn */ const y = this.cy + L.yaw, m = this.camMode;
         if (m === 2) { pos.set(c.x + Math.sin(c.h) * .3, c.y + c.t.roof + .12, c.z + Math.cos(c.h) * .3); at.set(pos.x + Math.sin(c.h + L.yaw) * 10, pos.y - .7 - L.pitch * 6, pos.z + Math.cos(c.h + L.yaw) * 10); }
         else { const big = Math.max(0, c.t.roof - 1.6), d = (m ? 10.5 : 6.7) + v * .035 + (c.t.L - 4.5) * (c.t.bike ? .75 : 1) + big, el = .24 + L.pitch * .9, up = 1.35 + big * .85; at.set(c.x + Math.sin(this.cy) * 1.5, c.y + up, c.z + Math.cos(this.cy) * 1.5); pos.set(c.x - Math.sin(y) * d * Math.cos(el), c.y + up - .2 + Math.sin(el) * d, c.z - Math.cos(y) * d * Math.cos(el)); }
         fov = 58 + Math.min(20, v * .42) + (c.burning ? 9 : 0);

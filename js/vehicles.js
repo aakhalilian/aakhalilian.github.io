@@ -62,7 +62,7 @@ export class Vehicle {
       this.riders = [add(rider(type, false), M.trim, true), add(rider(type, true), M.trim, true)]; this.riders.forEach(r => { r.visible = false; }); this.fork = new THREE.Group(); this.body.add(this.fork); const f = new THREE.Mesh(g.fork, M.trim); f.position.z = -t.wb[1]; this.fork.position.z = t.wb[1]; this.fork.add(f); if (t.p.pedal) this.makePedals(M.trim);
     }
     this.wheels = slots.map(([sx, f], i) => { const p = new THREE.Group(), w = t.bike ? new THREE.Mesh(g.wheel, M.trim) : new THREE.Object3D(); w.castShadow = true; p.position.set(g.hubs[i][0], g.hubs[i][1], t.bike && f ? 0 : g.hubs[i][2]); p.add(w); (t.bike ? f ? this.fork : this.body : this.root).add(p); return { p, w, front: !!f && !t.bike }; });
-    const n = Math.max(2, Math.ceil(t.L / (t.W * .95))), rad = this.rad = t.W / 2 + .03; this.circles = Array.from({ length: n }, (_, i) => (t.L / 2 - rad) * (1 - 2 * i / (n - 1))); // collision shape: a row of circles
+    const n = Math.max(2, Math.ceil(t.L / (t.W * .95))), rad = this.rad = t.bike ? .3 : t.W / 2 + .03; /* the ends of a handlebar are forgiven */ this.circles = Array.from({ length: n }, (_, i) => (t.L / 2 - rad) * (1 - 2 * i / (n - 1))); // collision shape: a row of circles
     scene.add(this.root); this.sync(0);
   }
   get mass() { return this.t.L * this.t.W * Math.max(1, this.t.roof || 1.2) * this.t.p.density; }
@@ -98,7 +98,7 @@ export class Vehicle {
 
   drive(dt, world, fx) {
     const t = this.t, p = t.p, s = Math.sin(this.h), c = Math.cos(this.h), I = this.input, wet = surface.uWet.value, snow = surface.uSnow.value, under = hilly(this.x, this.z) ? footing(this.x, this.z) : '', sand = this.z > 260 && Math.abs(this.x) > 9 && Math.abs(this.x) < 344 ? .7 : under === 'grass' && (this.z < -286 || this.x < -344 || this.x > 344) ? .82 : 1;
-    let vf = this.vx * s + this.vz * c, vl = -this.vx * c + this.vz * s; const hold = 1 - .9 * Math.min(1, this.stun || 0); this.stun = Math.max(0, (this.stun || 0) - dt); this.age(dt); // forward and sideways speed; for a moment after a crash the tyres have no hold
+    let vf = this.vx * s + this.vz * c, vl = -this.vx * c + this.vz * s; const hold = 1 - (t.bike ? .55 : .9) * Math.min(1, this.stun || 0); this.stun = Math.max(0, (this.stun || 0) - dt); this.age(dt); // forward and sideways speed; for a moment after a crash the tyres have no hold
     const hot = t.nitro && this.burn(dt, vf), more = this.boost || 1;
     if (!this.air) {
       const top = t.top * more * sand * this.pace * (hot ? NITRO.top : 1), traction = (1 - wet * .28) * (1 - snow * .42) * sand, gas = this.power > 0 ? I.gas : 0;
@@ -110,7 +110,7 @@ export class Vehicle {
       }
       if (this.drag) vf -= Math.sign(vf) * Math.min(Math.abs(vf), this.drag * dt);
       if (I.hand) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 9 * dt);
-      vf -= vf * .02 * dt; if (hilly(this.x, this.z)) vf += Math.sin(this.pitch) * 8 * dt; // hills
+      vf -= vf * .02 * dt; if (hilly(this.x, this.z)) vf += Math.sin(this.pitch) * (p.pedal && this.pitch < 0 ? 3.6 : 8) * dt; // hills. Nobody wants to push a bicycle up one
       let grip = t.grip * traction * (I.hand ? .16 : 1) * hold * this.hold; if (Math.abs(vl) > 5) grip *= p.slide; // once it slides it keeps sliding
       if (t.bike) this.balance(dt, vf, traction, hold);
       else {
@@ -126,22 +126,25 @@ export class Vehicle {
   // Legs, not an engine: each push of a pedal gives a little shove, and in between it just rolls
   pedal(dt, vf, traction) {
     const P = this.t.p.pedal, I = this.input, [turns, push, top] = I.boost ? P.sprint : P.easy, on = I.gas && !I.brake && this.power > 0; this.effort = on ? I.boost ? 1 : .45 : 0;
-    this.cadence += ((on ? turns * (.45 + .55 * Math.min(1, Math.max(0, vf) / 4)) : 0) - this.cadence) * Math.min(1, dt * (on ? 2.6 : 7)); this.crank += this.cadence * 6.283 * dt;
+    this.cadence += ((on ? turns * (.7 + .3 * Math.min(1, Math.max(0, vf) / 4)) : 0) - this.cadence) * Math.min(1, dt * (on ? 2.6 : 7)); this.crank += this.cadence * 6.283 * dt;
     if (on) { const stroke = .3 + 1.4 * Math.sin(this.crank) ** 2; vf += push * this.power * stroke * Math.min(1, this.cadence / turns * 1.5) * Math.max(0, 1 - vf / (top * this.pace)) * dt * (.6 + .4 * traction); }
     if (I.brake) vf += vf > .3 ? -Math.min(vf, this.t.p.brake * (.6 + .4 * traction) * I.brake * dt) : -3 * Math.max(0, 1 + vf / 1.3) * dt; // backwards is feet on the ground
     return vf - Math.sign(vf) * Math.min(Math.abs(vf), (P.roll + P.air * vf * vf + (1 - traction) * 1.4) * dt);
   }
-  // Two wheels: steering asks for a lean, and the lean does the turning. Slow bikes steer with the bars and wobble; fast ones are steady.
+  // Two wheels. Your hands set how hard it turns, right away, and speed sets the limit: tan(lean) = speed x turn rate / tyre force.
+  // The lean follows from the turn and is only for show. The other way round, a bike goes on turning long after you let go.
   balance(dt, vf, traction, hold) {
-    const p = this.t.p, v = Math.abs(vf), wb = this.t.wb[1] - this.t.wb[0], far = p.lean * (.55 + .45 * traction) * this.hold, lim = Math.min(p.lock, Math.atan(wb * p.bite * Math.tan(far) / Math.max(v * v, .01)));
-    this.steer += (this.input.steer * lim - this.steer) * Math.min(1, dt * p.response); const lean = Math.atan(v * v * Math.tan(this.steer) / (wb * p.bite)); this.tipV += ((lean - this.tip) * p.quick * p.quick - 2 * p.quick * this.tipV) * dt; this.tip = clamp(this.tip + this.tipV * dt, -1.05, 1.05);
-    const shaky = p.wobble * (1 - ease(v, .5, p.steady)) * ease(v, .15, .9); this.sway = (this.sway || 0) + dt * (4.2 + v * .5); this.shake = Math.sin(this.sway) * .7 * shaky + Math.sin(this.sway * 1.7 + 1) * .3 * shaky;
-    const slow = vf * Math.tan(this.steer + this.shake * 1.2) / wb, fast = Math.sign(vf) * p.bite * Math.tan(this.tip) / Math.max(v, 2); this.yaw += (clamp(slow + (fast - slow) * ease(v, 2, 5), -2.8, 2.8) - this.yaw) * Math.min(1, dt * p.turn * hold);
+    const p = this.t.p, I = this.input, v = Math.abs(vf), wb = this.t.wb[1] - this.t.wb[0], ask = clamp(I.steer * this.hold, -1, 1), was = this.hands || 0, back = Math.abs(ask) < Math.abs(was) || ask * was < 0;
+    this.hands = was + clamp(ask - was, -1, 1) * Math.min(1, dt * (back ? p.free : p.quick / (1 + v * .012)) / Math.max(.001, Math.abs(ask - was))); // a steady push, quicker back to the middle than out of it
+    const far = p.lean * (.55 + .45 * traction), h = this.hands * (.55 + .45 * Math.abs(this.hands)), most = Math.min(p.spin, v * Math.tan(p.lock) / wb, p.bite * Math.tan(far) / Math.max(v, .1)) * (I.hand ? 1.5 : I.brake && vf > 3 ? 1.2 : 1), want = Math.sign(vf) * h * most; // a tap is a small correction; braking tucks it in
+    this.yaw += (want - this.yaw) * Math.min(1, dt * p.turn * hold); this.steer = Math.atan(want * wb / Math.max(v, 1.5)) * Math.sign(vf || 1);
+    const lean = Math.atan(v * h * Math.min(most, p.bite * Math.tan(p.lean) / Math.max(v, .1)) / p.bite) * .86, w = p.tilt; this.tipV += ((lean - this.tip) * w * w - 1.7 * w * this.tipV) * dt; this.tip = clamp(this.tip + this.tipV * dt, -1.05, 1.05);
+    const shaky = p.wobble * (1 - ease(v, .5, p.steady)) * ease(v, .15, .9); this.sway = (this.sway || 0) + dt * (4.2 + v * .5); this.shake = Math.sin(this.sway) * .7 * shaky + Math.sin(this.sway * 1.7 + 1) * .3 * shaky; // seen in the bars, not felt in the direction
   }
 
   // Coasting after being hit or abandoned
   coast(dt, world, fx) {
-    this.age(dt); this.burning = false; this.tip *= Math.exp(-dt * 4); this.tipV = this.cadence = 0; const s = Math.sin(this.h), c = Math.cos(this.h); let vf = this.vx * s + this.vz * c, vl = -this.vx * c + this.vz * s; const f = Math.exp(-dt * 1.4);
+    this.age(dt); this.burning = false; this.tip *= Math.exp(-dt * 4); this.tipV = this.cadence = this.hands = 0; const s = Math.sin(this.h), c = Math.cos(this.h); let vf = this.vx * s + this.vz * c, vl = -this.vx * c + this.vz * s; const f = Math.exp(-dt * 1.4);
     if (!this.air) { vf *= f; vl *= Math.exp(-dt * 5); this.yaw *= Math.exp(-dt * 3); if (Math.abs(vf) < .15) vf = 0; }
     this.h -= this.yaw * dt; this.vx = s * vf - c * vl; this.vz = c * vf + s * vl; this.slip = 0; this.integrate(dt, world, fx);
   }
@@ -164,10 +167,16 @@ export class Vehicle {
     for (const o of this.circles) {
       world.col.test(this.x + s * o, this.y, this.z + c * o, rad, (nx, nz, d) => {
         this.x += nx * d; this.z += nz * d; const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { const e = 1 + Math.max(.08, .34 + vn * .012); this.vx -= nx * vn * e; this.vz -= nz * vn * e; const f = 1 - Math.min(.3, -vn * .02); this.vx *= f; this.vz *= f; this.yaw += (s * nz - c * nx) * Math.sign(o) * Math.min(2, -vn * .12) * Math.min(1, 4.5 / this.t.L); if (vn < -2.5) fx?.crash({ a: this, da: -vn * e, x: this.x + s * o - nx * rad, z: this.z + c * o - nz * rad }); }
+        if (vn < 0 && this.t.bike && -vn < this.speed * .6) this.graze(nx, nz, vn, dt, fx, o, s, c); else if (vn < 0) { const e = 1 + Math.max(.08, .34 + vn * .012); this.vx -= nx * vn * e; this.vz -= nz * vn * e; const f = 1 - Math.min(.3, -vn * .02); this.vx *= f; this.vz *= f; this.yaw += (s * nz - c * nx) * Math.sign(o) * Math.min(2, -vn * .12) * Math.min(1, 4.5 / this.t.L); if (vn < -2.5) fx?.crash({ a: this, da: -vn * e, x: this.x + s * o - nx * rad, z: this.z + c * o - nz * rad }); }
       });
     }
     if (fx && this.speed > 1.5) for (const o of [this.t.L / 2 - .4, -this.t.L / 2 + .4]) { const k = world.bump(this.x + s * o, this.y, this.z + c * o, 1, this.vx, this.vz); if (k) { this.vx *= k.slow; this.vz *= k.slow; fx.knock(k, this.speed, this); } }
+  }
+
+  // A bike that touches a wall at an angle runs along it and turns with it, instead of bouncing off
+  graze(nx, nz, vn, dt, fx, o, s, c) {
+    this.vx -= nx * vn * 1.04; this.vz -= nz * vn * 1.04; const f = 1 - Math.min(.12, -vn * .012); this.vx *= f; this.vz *= f; const v = this.speed, back = this.vx * s + this.vz * c < 0 ? -1 : 1; if (v > .5) { const off = Math.atan2(this.vx * back, this.vz * back) - this.h; this.h += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, .25 + dt * 8); }
+    if (vn < -4) fx?.crash({ a: this, da: -vn * .8, x: this.x + s * o - nx * this.rad, z: this.z + c * o - nz * this.rad });
   }
 
   sync(dt) {
@@ -398,6 +407,7 @@ export function collideCars(cars, traffic, fx) {
       const x = ax + nx * a.rad, z = az + nz * a.rad, ux = x - a.x, uz = z - a.z, wx = x - b.x, wz = z - b.z, rx = a.vx - a.yaw * uz - b.vx + b.yaw * wz, rz = a.vz + a.yaw * ux - b.vz - b.yaw * wx, rel = rx * nx + rz * nz; if (rel <= 0) continue;
       const push = (px, pz, want, cap) => { const ca = uz * px - ux * pz, cb = wz * px - wx * pz, J = THREE.MathUtils.clamp(want / (1 / ma + 1 / mb + ca * ca / Ia + cb * cb / Ib), -cap, cap); a.vx -= px * J / ma; a.vz -= pz * J / ma; b.vx += px * J / mb; b.vz += pz * J / mb; a.yaw = THREE.MathUtils.clamp(a.yaw + ca * J / Ia, -5, 5); b.yaw = THREE.MathUtils.clamp(b.yaw - cb * J / Ib, -5, 5); return J; };
       const va = a.vx * nx + a.vz * nz, vb = -(b.vx * nx + b.vz * nz), J = push(nx, nz, rel * (1 + Math.max(.06, .36 - rel * .016)), Infinity); push(-nz, nx, rz * nx - rx * nz, J * .35); // hard crashes crumple instead of bouncing; the sides rub
+      for (const v of [a, b]) if (v.t.bike && v.mode === 'player') v.yaw = THREE.MathUtils.clamp(v.yaw, -1.2, 1.2); // a knock moves a bike, it does not spin it round
       if (rel > 1.8) fx.crash({ a, b, da: J / ma, db: J / mb, x, z, va, vb });
     }
   }

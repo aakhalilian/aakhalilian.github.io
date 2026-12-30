@@ -21,11 +21,12 @@ export const CLASSES = {
   heavy: { ...CAR, brake: 15, coast: 1.9, lock: .6, response: 4, turn: 3.4, slide: .75, density: 1.5, tough: 2.4, roll: 1.5, dive: 1.2, spring: 5, engine: 'diesel' },
   patrol: { ...CAR, brake: 34, response: 11, turn: 9, slide: .6, density: 1.2, tough: 2, roll: .9, dive: 1.1, spring: 12, engine: 'patrol' },
   // Two wheels: they turn by leaning.
-  //   lean  furthest lean     quick  how fast it tips over     bite  tyre force in a corner     wobble, steady  unsteadiness, and the speed where it is gone
-  motorcycle: { ...CAR, brake: 24, coast: 2.4, lock: .5, response: 7, turn: 11, slide: .6, density: 2.4, tough: .8, dive: 3.4, spring: 10, engine: 'bike', lean: .92, quick: 5.2, bite: 17, wobble: .035, steady: 4 },
-  scooter: { ...CAR, brake: 15, coast: 2, lock: .62, response: 8, turn: 11, slide: .7, density: 1.8, tough: .8, dive: 1.6, spring: 10, engine: 'scooter', lean: .7, quick: 6, bite: 14, wobble: .04, steady: 3.5 },
+  //   lean, bite  furthest lean, and tyre force in a corner: together the sharpest turn at speed     spin  the sharpest turn when slow
+  //   quick, free  how fast your hands turn in, and let go     tilt  how fast the lean follows     wobble, steady  unsteadiness, and the speed where it is gone
+  motorcycle: { ...CAR, brake: 24, coast: 2.4, lock: .5, turn: 16, slide: .6, density: 2.4, tough: .8, dive: 3.4, spring: 10, engine: 'bike', lean: .92, bite: 17, spin: 2, quick: 5, free: 9, tilt: 11, wobble: .035, steady: 4 },
+  scooter: { ...CAR, brake: 15, coast: 2, lock: .62, turn: 16, slide: .7, density: 1.8, tough: .8, dive: 1.6, spring: 10, engine: 'scooter', lean: .75, bite: 17, spin: 2, quick: 5.5, free: 9, tilt: 12, wobble: .04, steady: 3.5 },
   // Pedals: easy and sprint are [turns of the pedals a second, push, top speed]
-  bicycle: { ...CAR, brake: 7.5, lock: .72, response: 7, turn: 11, slide: .8, density: 1.7, tough: .8, dive: .6, spring: 10, engine: null, lean: .62, quick: 5, bite: 12, wobble: .085, steady: 3.6, pedal: { easy: [1.15, 3.1, 8.2], sprint: [1.95, 5.2, 13.5], roll: .42, air: .012 } },
+  bicycle: { ...CAR, brake: 7.5, lock: .72, turn: 16, slide: .8, density: 1.7, tough: .8, dive: .6, spring: 10, engine: null, lean: .66, bite: 14, spin: 2, quick: 5, free: 9, tilt: 11, wobble: .085, steady: 3.6, pedal: { easy: [1.15, 3.1, 8.2], sprint: [1.95, 5.2, 13.5], roll: .42, air: .012 } },
 };
 export const CLASS_OF = {
   hatch: 'economy', micro: 'economy', sedan: 'sedan', cab: 'sedan', wagon: 'sedan', crossover: 'suv', minivan: 'suv', suv: 'suv', bigsuv: 'suv',
