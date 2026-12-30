@@ -51,7 +51,7 @@ export class Bridge {
       const g = new THREE.Group(), pivot = new THREE.Group(), lines = new B(); for (const l of [-.16, .16]) lines.top(L / 2, .022, l, L, .12, '#f0b429'); for (const f of [1, -1]) lines.top(L / 2, KERB + .02, f * (ROAD + .1), L, .2, '#d2d0c8'); for (let i = 0; i < 25; i++) lines.top(.4 + i * .8, .012, 0, .06, ROAD * 2, '#44494e'); lines.top(tip, .03, 0, .3, ROAD * 2, '#e2b23a');
       pivot.add(b.mesh(M.roof), lines.mesh(M.mark, { cast: false })); g.add(pivot); g.position.set(x, TOP, Z); g.rotation.y = ry; this.w.scene.add(g); return pivot;
     });
-    this.fleet = [b => sailing(b, 0), b => sailing(b, 1), b => BOATS.tug.make(b), b => sailing(b, 2), b => BOATS.trawler.make(b, 1)].map(f => { const b = new B(), g = new THREE.Group(); f(b); g.add(b.mesh(M.roof)); g.visible = false; this.w.scene.add(g); return g; }); for (const a of this.arms) a.g.children[0].material = M.roof;
+    this.fleet = [b => sailing(b, 0), b => sailing(b, 1), b => BOATS.tug.make(b), b => sailing(b, 2), b => BOATS.trawler.make(b, 1)].map(f => { const b = new B(), g = new THREE.Group(); f(b); g.add(b.mesh(M.boat)); g.visible = false; this.w.scene.add(g); return g; }); for (const a of this.arms) a.g.children[0].material = M.roof;
   }
   get closed() { return this.phase === 'closed'; }
   // How far ahead the gate is for someone s metres along the bridge going this way, or undefined when it's open or behind them

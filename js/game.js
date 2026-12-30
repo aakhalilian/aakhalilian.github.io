@@ -55,7 +55,7 @@ export class Game {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 1, .3, 3000);
     this.sky = new Sky(this.scene, r, { calm, lite }); this.sky.slow = true; await breathe(); for (const t in TYPES) for (const lo of [0, 1, 2]) { model(t, lo); await breathe(); }
-    this.world = new World(this.scene, site, this.stops, lite); this.world.bare = gfx.fast === 3; /* drawn by the processor: small pieces, so less is sent that turns out to be out of view */ await this.world.build(breathe); this.sight = new Sight(); this.world.still.forEach(m => this.sight.keep(m, 1)); /* trees sway a little */ this.sound = new Sound({ lite: touch, say: m => on.toast(m) }); this.sky.onThunder = d => this.sound.thunder(d);
+    this.world = new World(this.scene, site, this.stops, lite); this.world.bare = gfx.fast === 3; /* drawn by the processor: small pieces, so less is sent that turns out to be out of view */ await this.world.build(breathe); this.sight = this.world.sight = new Sight(); this.world.still.forEach(m => this.sight.keep(m, 1)); /* trees sway a little */ this.sound = new Sound({ lite: touch, say: m => on.toast(m) }); this.sky.onThunder = d => this.sound.thunder(d);
     initBeams(glow([[0, .9], [.5, .35], [1, 0]]), shade());
     this.traffic = new Traffic(this.scene, lite ? 40 : 110); await breathe(); this.crowd = new Crowd(this.scene, lite ? 30 : 84, BEACH.people + 90); this.walker = new Walker(this.scene); this.makeParked(); this.fleet = new Fleet(this.scene); this.fleet.batch('coupe', 0, true); /* so the damage shaders are ready before the first crash */
 

@@ -10,6 +10,7 @@ import { City, nightlife, inSquare } from './city.js';
 import { Streets } from './streets.js';
 import { Lots } from './lots.js';
 import { Harbor } from './harbor.js';
+import { gloss } from './boats.js';
 import { Estates } from './estates.js';
 import { Gardens } from './gardens.js';
 import { Plaza } from './plaza.js';
@@ -504,7 +505,8 @@ export class World {
   async finish(breathe) {
     this.putBoards();
     const std = o => weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }));
-    this.mat = { roof: std({ roughness: .88 }), pave: std({ roughness: .9, map: T.paving() }), mark: std({ roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
+    this.mat = { roof: std({ roughness: .88 }), boat: gloss(std({ roughness: .42, emissive: '#ffcf8a', emissiveIntensity: 0 })), pave: std({ roughness: .9, map: T.paving() }), mark: std({ roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
+    this.dusk.push(this.mat.boat);
     for (const [i, s] of this.styles.entries()) { this.mat[s] = rooms(weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...T.facade(s, 40 + i), roughness: 1, metalness: s === 'glass' ? .25 : 0, emissive: '#fff', emissiveIntensity: 0 }), { key: 'rooms' })); this.lit.push(this.mat[s]); await breathe(); }
     this.mat.shop = new THREE.MeshStandardMaterial({ ...S.frontAtlas(), roughness: .5, emissive: '#fff', emissiveIntensity: 0 }); this.lit.push(this.mat.shop); await breathe();
     this.mat.signs = new THREE.MeshBasicMaterial({ map: S.signAtlas() }); await breathe(); this.mat.ads = S.screenMaterial(S.adAtlas(this.lite), surface.uTime); await breathe(); this.mat.tube = new THREE.MeshBasicMaterial({ vertexColors: true }); this.mat.tick = new THREE.MeshBasicMaterial({ map: S.ticker() }); this.mat.marq = new THREE.MeshBasicMaterial({ map: S.marquees() }); this.mat.names = new THREE.MeshStandardMaterial({ map: T.streetNames(STREETS), roughness: .5 }); this.neon.push(this.mat.signs);
