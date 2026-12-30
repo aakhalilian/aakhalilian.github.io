@@ -56,6 +56,10 @@ export const ENGINES = {
   electric: { electric: true, gain: .5 },
 };
 
+// Breakpoint Bridge. angle: how far the two leaves open, leaf: how long each is, warn, gates and move: seconds for the bells, the gates and the leaves, call: how far off a boat asks for it to open,
+// from: how far away boats start, speed: how fast they go, every: seconds between boats
+export const BRIDGE = { angle: .62, leaf: 20, warn: 3, gates: 2.2, move: 6, call: 105, from: 620, speed: 6.5, every: [70, 130] };
+
 // Police. They only act on what a patrol car could really have seen.
 export const POLICE = {
   sight: 85, view: 1.5, hear: 16, // how far they see, how far to each side of straight ahead (radians), and how close they notice anything

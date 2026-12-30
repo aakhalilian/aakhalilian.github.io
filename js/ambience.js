@@ -2,13 +2,13 @@
 // A few short recordings loop underneath (sources in audio/CREDITS.txt); everything else is made in the browser.
 import { STREETLIFE as L, ENGINES } from './tuning.js';
 import { flow } from './vehicles.js';
-import { district, groundHeight, onPier } from './world.js';
+import { district, groundHeight, onPier, hilly, footing } from './world.js';
 
 const R = Math.random, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), S = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); }, between = ([a, b]) => a + R() * (b - a);
 // Length of the part that repeats, in seconds. spare: a stand-in made of noise when the recording can't be loaded
 const BEDS = { road: { len: 22, spare: 260 }, crowd: { len: 22 }, waves: { len: 26, spare: 620 }, birds: { len: 19.994 } }, CALLS = [[0, 4.1], [4.6, 3.1], [8.2, 7.4]];
 // How built-up each part of town sounds: traffic, people
-const PLACE = { 'Runtime Square': [1, 1], 'Downtown Main': [1, .9], Middleware: [.75, .8], 'Legacy District': [.5, .6], 'Merge Heights': [.34, .45], 'Fork Park': [.3, .6], 'Port 8080': [.55, .35], 'Legacy Coast': [.35, .4], 'Null Beach': [.16, .9], 'Deprecated Pier': [.08, 1], 'The Greenfield': [.05, .15] };
+const PLACE = { 'Runtime Square': [1, 1], 'Downtown Main': [1, .9], Middleware: [.75, .8], 'Legacy District': [.5, .6], 'Merge Heights': [.34, .45], 'Fork Park': [.3, .6], 'Port 8080': [.55, .35], 'Legacy Coast': [.35, .4], 'Null Beach': [.16, .9], 'Deprecated Pier': [.08, 1], 'The Greenfield': [.05, .15], 'Upstream Harbor': [.6, .75], 'Port Forward Marina': [.12, .8], 'Breakpoint Bridge': [.5, .4], 'The Mainstream': [.3, .3], 'Cape Heartbeat': [.04, .2], 'Root Access Estates': [.12, .25] };
 
 export class Ambience {
   constructor(ac, out, noise) {
@@ -51,7 +51,7 @@ export class Ambience {
     for (const k in kinds) { const [len, f] = kinds[k]; out[k] = [0, 1, 2, 3].map(() => { const b = ac.createBuffer(1, len * r | 0, r), d = b.getChannelData(0), low = {}, q = .85 + R() * .3; let top = 0; for (let i = 0; i < d.length; i++) { const n = R() * 2 - 1; d[i] = f(i / r * q, n, c => low[c] = (low[c] || 0) + (n - (low[c] || 0)) * c * 44100 / r); top = Math.max(top, Math.abs(d[i])); } for (let i = 0; i < d.length; i++) d[i] *= .9 / top * Math.min(1, (d.length - i) / 200); return b; }); } return out;
   }
   step(kind, v, side) { const s = this.ac.createBufferSource(), p = this.pan(this.near, side); s.buffer = this.steps[kind][R() * 4 | 0]; s.playbackRate.value = .9 + R() * .2; s.connect(this.G(v * (.85 + R() * .3), p.node)); s.start(); }
-  ground(x, z, sky) { return sky.snow > .35 ? 'snow' : onPier(x, z) ? 'wood' : z > 259 ? 'sand' : z < -274 || this.where === 'Fork Park' && Math.min(Math.abs(x + 36), Math.abs(z - 72)) > 1.4 && Math.max(Math.abs(x + 36), Math.abs(z - 72)) < 25 && Math.hypot(x + 36, z - 72) > 14.6 ? 'grass' : 'hard'; }
+  ground(x, z, sky) { return sky.snow > .35 ? 'snow' : hilly(x, z) ? { dirt: 'grass' }[footing(x, z)] || footing(x, z) : onPier(x, z) ? 'wood' : z > 259 ? 'sand' : z < -274 || this.where === 'Fork Park' && Math.min(Math.abs(x + 36), Math.abs(z - 72)) > 1.4 && Math.max(Math.abs(x + 36), Math.abs(z - 72)) < 25 && Math.hypot(x + 36, z - 72) > 14.6 ? 'grass' : 'hard'; }
   // Each time a foot comes down, for you and for the two people closest to you
   walk(g, side, on) {
     const w = g.walker, sky = g.sky, n = Math.floor(w.st * 2), feet = groundHeight(w.x, w.z), down = w.y <= feet + .06, wade = feet < -.35; if (on && !g.p.car && !w.seat && !wade) {
@@ -80,7 +80,7 @@ export class Ambience {
     // What is really around: moving cars and people, the close ones counting most
     let cars = 0, people = 0; const all = []; for (const v of g.traffic.cars) if (v.mode !== 'off' && v !== car) { const d = Math.hypot(v.x - p.x, v.z - p.z); if (d < 170) cars += (.3 + clamp(v.speed / 9)) / (1 + (d / 45) ** 2); }
     const count = (q, d) => { if (d < 60) { people += 1 / (1 + (d / 13) ** 2); if (d < 18) all.push([d, q]); } }; for (const q of g.crowd.p) count(q, Math.hypot(q.x - p.x, q.z - p.z)); for (const l of [g.beach?.p, g.corner?.p]) for (const q of l || []) if (q.on) count(q, Math.hypot(q.x - p.x, q.z - p.z)); all.sort((x, y) => x[0] - y[0]); this.close = all.filter(([, q]) => q.d !== undefined && q.v > 0 && q.yaw == null).slice(0, 2).map(x => x[1]);
-    const h = sky.hours, busy = flow(h), up = Math.min(S(6, 9.5, h), 1 - S(20.5, 24, h) * .72) * .85 + .15, dry = 1 - n.rain * .7 - n.snow * .45, sea = S(222, 292, p.z), green = S(-215, -285, p.z), park = this.where === 'Fork Park' ? 1 : 0, light = 1 - sky.night, talk = g.talk?.active ? .55 : 1;
+    const h = sky.hours, busy = flow(h), up = Math.min(S(6, 9.5, h), 1 - S(20.5, 24, h) * .72) * .85 + .15, dry = 1 - n.rain * .7 - n.snow * .45, west = p.x < -440 ? Math.max(S(-805, -868, p.x), S(-470, -446, p.x) * .4, S(185, 232, p.z), S(-440, -540, p.z)) : p.x < -300 ? S(-300, -360, p.x) * .45 : 0, sea = Math.max(p.x < -345 ? west : S(222, 292, p.z), p.x > 344 ? S(-300, -200, p.z) * .6 : 0), green = this.where === 'Upstream Harbor' ? .12 : S(-215, -285, p.z), park = this.where === 'Fork Park' ? 1 : 0, light = 1 - sky.night, talk = g.talk?.active ? .55 : 1;
     const want = { road: this.town[0] * (.22 + .78 * busy) * (.45 + .55 * clamp(cars / 3)) * (1 - n.snow * .35), crowd: this.town[1] * up * dry * clamp(people / 5) ** .7 * talk, waves: sea * (.75 + n.wind * .2), birds: Math.max(green, park, .16 * (1 - sea) * (1.3 - this.town[0])) * light * (1 - n.rain) * (1 - n.snow * .8) }; this.around = { cars, people };
     for (const k in want) { this.lv[k] += (want[k] - this.lv[k]) * slow; set(this.beds[k].gain, L[k] * this.lv[k], .4); }
     const W = this.wait, due = (k, rate) => { W[k] -= dt * 15 * rate; if (W[k] > 0) return false; W[k] = between(L[k]); return true; };

@@ -9,15 +9,15 @@ export const TRACK_GLSL = `float ss(float a,float b,float v){float t=clamp((v-a)
 float trackX(float z){return -216.-62.*ss(-290.,-400.,z)+15.*sin((z+262.)*.048)*ss(-262.,-300.,z)+60.*ss(-430.,-540.,z);}`;
 export const MILL = { x: -252, z: -418 };
 function wild(x, z) {
-  const n = Math.sin(x * .017 + 1) * .5 + Math.sin(x * .039 + z * .027) * .27 + Math.sin(z * .041 + x * .011) * .3 + Math.sin(x * .09 + z * .07) * .05;
-  const rise = S(-286, -480, z), edge = S(560, 380, Math.abs(x + 40)), far = S(-520, -690, z);
+  const side = 560 - 130 * (1 - S(-276, -400, z)), n = Math.sin(x * .017 + 1) * .5 + Math.sin(x * .039 + z * .027) * .27 + Math.sin(z * .041 + x * .011) * .3 + Math.sin(x * .09 + z * .07) * .05;
+  const rise = S(-286, -480, z), edge = S(side, side - 180, Math.abs(x + 40)) * S(-900, -760, z), far = S(-520, -690, z); // the shore curves in towards the city, and far out the mountains come down to the sea
   return (rise * (52 + n * 17) + far * (70 + 46 * Math.sin(x * .013 + 2) + 20 * Math.sin(x * .037))) * edge - (1 - edge) * 6;
 }
 function shaped(x, z) {
   let h = wild(x, z); const c = trackX(z), d = Math.abs(x - c); if (z > -575 && d < 16) h += (wild(c, z) - h) * S(16, 4, d);
   const m = Math.hypot(x - MILL.x, z - MILL.z); if (m < 24) h += (wild(MILL.x, MILL.z) - h) * S(24, 9, m); return h;
 }
-const G = 6, GX = -700, GZ = -700, NX = 221, NZ = 72, grid = new Float32Array(NX * NZ); // same grid for the mesh, the physics and the grass
+const G = 6, GX = -700, GZ = -904, NX = 221, NZ = 106, grid = new Float32Array(NX * NZ); // same grid for the mesh, the physics and the grass
 for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) grid[j * NX + i] = shaped(GX + i * G, GZ + j * G);
 export function hillHeight(x, z) {
   const u = Math.max(0, Math.min(NX - 1.001, (x - GX) / G)), v = Math.max(0, Math.min(NZ - 1.001, (z - GZ) / G)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * NX + i;
@@ -25,7 +25,7 @@ export function hillHeight(x, z) {
 }
 export function hillMesh() {
   const pos = [], idx = []; for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) pos.push(GX + i * G, grid[j * NX + i], GZ + j * G);
-  for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) { const k = j * NX + i; idx.push(k, k + NX, k + 1, k + 1, k + NX, k + NX + 1); }
+  for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) { const k = j * NX + i, x = GX + i * G, z = GZ + j * G; if (x >= 110 && z >= -610 || Math.max(grid[k], grid[k + 1], grid[k + NX], grid[k + NX + 1]) < -3.5) continue; /* the estates have their own ground, see land.js; the sea hides the rest */ idx.push(k, k + NX, k + 1, k + 1, k + NX, k + NX + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 export const MEADOW = `{
@@ -34,10 +34,11 @@ export const MEADOW = `{
   float rock=smoothstep(.80,.66,vWN.y); grass=mix(grass,vec3(.30,.33,.22),rock*.6);
   if(vWP.z<-262.&&vWP.z>-585.){ float d=vWP.x-trackX(vWP.z), e=abs(d)+(b-.5)*1.5; vec3 dirt=mix(vec3(.44,.31,.19),vec3(.62,.49,.34),fbm(vWP.xz*1.3)); dirt=mix(dirt,vec3(.72,.66,.56),smoothstep(.76,.80,vnoise(vWP.xz*4.2))*.55);
     float rut=smoothstep(3.6,2.9,e)*mix(1.,smoothstep(.35,.85,e),.85); grass=mix(grass,dirt,rut); }
+  if(abs(vWP.x)>338.||vWP.z<-600.){ float beach=1.-smoothstep(-.1,.85,vWP.y+(b-.5)*.9); vec3 sand=mix(vec3(.62,.51,.33),vec3(.50,.40,.26),b); sand=mix(sand,sand*vec3(.62,.62,.68),1.-smoothstep(-1.45,-1.1,vWP.y)); grass=mix(grass,sand,beach); } // the shore: grass thins out into sand
   diffuseColor.rgb=grass; }`;
 
 /* ---------- where things grow ---------- */
-const MW = 660, MH = 526, MX = -700, MZ = -700, MS = 2;
+const MW = 820, MH = 526, MX = -960, MZ = -700, MS = 2;
 export function growMap(ground, avoid) { // R height, G how much grows there
   const d = new Float32Array(MW * MH * 4); let o = 0;
   for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) {

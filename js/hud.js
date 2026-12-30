@@ -39,7 +39,7 @@ export class Hud {
     const c = this.mini, W = 440, H = 300, g = this.g, p = g.p, M = this.map, yaw = g.viewYaw(), z = 2.1 - Math.min(.7, (p.car?.speed || 0) * .018), oy = H * .62;
     c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#1b4a5c'; c.fillRect(0, 0, W, H);
     // Rotate so the way you are looking is up
-    c.translate(W / 2, oy); c.rotate(yaw - Math.PI); c.scale(z, z); c.translate(-p.x, -p.z); c.drawImage(M.canvas, -M.size / 2, -M.size / 2, M.size, M.size);
+    c.translate(W / 2, oy); c.rotate(yaw - Math.PI); c.scale(z, z); c.translate(-p.x, -p.z); c.drawImage(M.canvas, M.x, M.z, M.w, M.h);
     if (this.route) { c.beginPath(); this.route.points.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x, y)); c.strokeStyle = '#ffb01f'; c.lineWidth = 5; c.lineJoin = c.lineCap = 'round'; c.stroke(); }
     c.setTransform(1, 0, 0, 1, 0, 0); const s = Math.sin(yaw - Math.PI), k = Math.cos(yaw - Math.PI);
     const put = (x, y, col, label, clampIt, r = 17) => { const dx = (x - p.x) * z, dy = (y - p.z) * z; let X = W / 2 + dx * k - dy * s, Y = oy + dx * s + dy * k; const off = X < 22 || X > W - 22 || Y < 22 || Y > H - 22; if (off && !clampIt) return; X = Math.max(22, Math.min(W - 22, X)); Y = Math.max(22, Math.min(H - 22, Y)); this.blip(c, X, Y, off ? r * .85 : r, col, label); };
@@ -49,12 +49,13 @@ export class Hud {
   }
 
   drawBig(canvas) {
-    const S = 1200, M = this.map, k = S / 930, c = canvas.getContext('2d'), g = this.g, span = 930, k0 = [-475, -575], X = v => (v - k0[0]) * k, Y = v => (v - k0[1]) * k; canvas.width = canvas.height = S; c.drawImage(M.canvas, (k0[0] + M.size / 2) * M.scale, (k0[1] + M.size / 2) * M.scale, span * M.scale, span * M.scale, 0, 0, S, S);
-    if (this.route) { c.beginPath(); this.route.points.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](X(x), Y(y))); c.strokeStyle = '#ffb01f'; c.lineWidth = 7; c.lineJoin = c.lineCap = 'round'; c.stroke(); }
-    c.fillStyle = 'rgba(255,255,255,.92)'; c.textAlign = 'center'; c.font = '800 27px Overpass, sans-serif'; c.shadowColor = '#000'; c.shadowBlur = 8;
-    for (const [t, x, z] of [['Downtown Main', 108, -108], ['Legacy District', -180, -72], ['Merge Heights', -36, -216], ['Fork Park', -74, 92], ['Middleware', -200, 108], ['Null Beach', -190, 290], ['Port 8080', 216, 108], ['Deprecated Pier', 110, 338], ['The Greenfield', -60, -400], ['Windmill', -200, -412]]) c.fillText(t, X(x), Y(z)); c.shadowBlur = 0;
-    for (const m of g.markers) this.blip(c, X(m.x), Y(m.z), 21, m.signColor, m.stop && g.found.has(m.stop.slug) ? '✓' : m.label);
-    if (g.race) g.race.gates.forEach((q, i) => { if (i >= g.race.n) this.blip(c, X(q.x), Y(q.z), 17, '#d98a3c', String(i + 1)); });
-    c.save(); c.translate(X(g.p.x), Y(g.p.z)); c.rotate(Math.PI - g.p.h); c.beginPath(); c.moveTo(0, -24); c.lineTo(17, 19); c.lineTo(0, 10); c.lineTo(-17, 19); c.closePath(); c.fillStyle = '#ffb01f'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#14181b'; c.stroke(); c.restore();
+    const small = innerWidth < 761, up = small ? 1.9 : 1, M = this.map, W = 1800, k = W / M.w, H = Math.round(M.h * k), c = canvas.getContext('2d'), g = this.g, X = v => (v - M.x) * k, Y = v => (v - M.z) * k; canvas.width = W; canvas.height = H; c.drawImage(M.canvas, 0, 0, W, H);
+    if (this.route) { c.beginPath(); this.route.points.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](X(x), Y(y))); c.strokeStyle = '#ffb01f'; c.lineWidth = 7 * up; c.lineJoin = c.lineCap = 'round'; c.stroke(); }
+    c.fillStyle = 'rgba(255,255,255,.92)'; c.textAlign = 'center'; c.font = `800 ${small ? 60 : 25}px Overpass, sans-serif`; c.shadowColor = '#000'; c.shadowBlur = 8;
+    // on a phone there is only room for the big names
+    for (const [t, x, z] of small ? [['The Greenfield', -60, -350], ['Upstream Harbor', -700, 60], ['Root Access Estates', 380, -625], ['Breakpoint Bridge', -400, -282], ['Null Beach', 30, 372]] : [['Downtown Main', 108, -108], ['Legacy District', -180, -72], ['Merge Heights', -36, -216], ['Fork Park', -74, 92], ['Middleware', -200, 108], ['Null Beach', -190, 290], ['Port 8080', 216, 108], ['Deprecated Pier', 110, 338], ['The Greenfield', -60, -350], ['Windmill', -262, -398], ['Upstream Harbor', -652, 60], ['Port Forward Marina', -870, -166], ['Breakpoint Bridge', -394, -270], ['Root Access Estates', 452, -640], ['Memory Pool', 470, -490], ['Heartbeat Lighthouse', -862, -606], ['Shipping Containers', -757, 282]]) c.fillText(t, X(x), Y(z)); if (!small) { c.save(); c.font = 'italic 700 23px Overpass, sans-serif'; c.fillStyle = 'rgba(170,215,235,.95)'; c.translate(X(-396), Y(20)); c.rotate(-Math.PI / 2); c.fillText('The Mainstream', 0, 8); c.restore(); c.save(); c.font = '900 25px Overpass, sans-serif'; c.letterSpacing = '6px'; c.fillText('AAKHALILIAN', X(-90), Y(-432)); c.restore(); } c.shadowBlur = 0;
+    for (const m of g.markers) this.blip(c, X(m.x), Y(m.z), 21 * up, m.signColor, m.stop && g.found.has(m.stop.slug) ? '✓' : m.label);
+    if (g.race) g.race.gates.forEach((q, i) => { if (i >= g.race.n) this.blip(c, X(q.x), Y(q.z), 17 * up, '#d98a3c', String(i + 1)); });
+    c.save(); c.translate(X(g.p.x), Y(g.p.z)); c.rotate(Math.PI - g.p.h); c.scale(up, up); c.beginPath(); c.moveTo(0, -24); c.lineTo(17, 19); c.lineTo(0, 10); c.lineTo(-17, 19); c.closePath(); c.fillStyle = '#ffb01f'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#14181b'; c.stroke(); c.restore();
   }
 }

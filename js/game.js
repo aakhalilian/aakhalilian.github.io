@@ -10,7 +10,7 @@ import { hillHeight, trackX } from './nature.js';
 import { Walker, Crowd } from './people.js';
 import { Sound } from './audio.js';
 import { glow, shade } from './textures.js';
-import { route, along } from './roads.js';
+import { route, along, nearest, inCity, NET, along2 } from './roads.js';
 import { Police } from './police.js';
 import { depth, seaLevel } from './sea.js';
 import { Talk } from './talk.js';
@@ -130,7 +130,7 @@ export class Game {
     else { const v = .35 + .4 * (1 - this.sky.night); Object.assign(d, { life: 1, max: 1, vx: q(), vy: .7, vz: q(), g: -.4, s: 1, grow: 3, c: [v, v, v], a: .3 }); }
   }
   updateFx(dt) {
-    if (this.geyser && (this.geyser.t -= dt) > 0) for (let i = 0; i < 2; i++) this.puff(this.geyser.x, .3, this.geyser.z, 2);
+    if (this.geyser && (this.geyser.t -= dt) > 0) for (let i = 0; i < 2; i++) this.puff(this.geyser.x, groundHeight(this.geyser.x, this.geyser.z) + .15, this.geyser.z, 2);
     this.pd.forEach((d, i) => { if (d.life <= 0) { this.pc[i * 4 + 3] = 0; return; } d.life -= dt; d.vy -= d.g * dt; this.pp[i * 3] += d.vx * dt; this.pp[i * 3 + 1] = Math.max(d.low, this.pp[i * 3 + 1] + d.vy * dt); this.pp[i * 3 + 2] += d.vz * dt; const k = d.life / d.max; this.ps[i] = d.s + d.grow * (1 - k); this.pc.set([...d.c, d.a * Math.max(0, k)], i * 4); });
     for (const a of ['position', 'col', 'size']) this.pg.attributes[a].needsUpdate = true;
     for (const v of this.vehicles) { // steam, then smoke, then the odd spark
@@ -195,11 +195,12 @@ export class Game {
   recover(msg) {
     if (this.locked || this.sinking) return; this.rise(); this.talk.close(); if (this.police.wanted) { if (!msg) return this.on.toast('No repairs during a pursuit'); this.police.end(true); } msg ||= 'Back on the road';
     if (!this.p.car) return this.release(this.p.x, this.p.z, true); // on foot: your own car comes to you
+    if (!inCity(this.p.x, this.p.z) && !(Math.abs(this.p.x) < 345 && this.p.z > -274)) { const { e, s, dx, dz } = nearest(this.p.x, this.p.z), way = Math.sin(this.p.h) * dx + Math.cos(this.p.h) * dz < 0 ? -1 : 1, q = along2(e, way, clamp(way > 0 ? s : e.L - s, 16, Math.max(16, e.L - 16)), [0, 0, 0, 0, 0]), l = e.lane; this.placeAt(q[0] - q[4] * l, q[1] + q[3] * l, Math.atan2(q[3], q[4]), msg); this.p.car?.repair(); this.told = 'ok'; this.cracks.clear(); return; } // out of the grid: the nearest lane, the way you were going
     const i = clamp(Math.round((this.p.x + 288) / 72), 0, COLS), j = clamp(Math.round((this.p.z + 252) / 72), 0, ROWS); this.placeAt(nodeX(i) + 2.6, nodeZ(j) + (j ? -14 : 14), j ? Math.PI : 0, msg); this.p.car?.repair(); this.told = 'ok'; this.cracks.clear();
   }
   // Out of the sea on foot: back on dry land, and your car stays where you left it
   ashore(msg) {
-    this.talk.close(); if (this.police.wanted) this.police.end(true); const w = this.walker, side = Math.abs(w.x) > 340; let x = clamp(w.x, -334, 334); const z = clamp(w.z, -250, 288); if (Math.abs(x) < 15) x = x < 0 ? -15 : 15; for (let n = 0; n < 12 && this.world.col.blocked(x, 1, z, .6); n++) x += x > 0 ? -3 : 3;
+    this.talk.close(); if (this.police.wanted) this.police.end(true); const w = this.walker; if (Math.abs(w.x) > 420 || w.z < -200) { const { e, x, z, dx, dz } = nearest(w.x, w.z, e => !e.bridge), s = (w.x - x) * -dz + (w.z - z) * dx > 0 ? 1 : -1, o = s * (e.w + (e.walk || 1.6) * .6), X = x - dz * o, Z = z + dx * o, h = Math.atan2(x - X, z - Z); this.placeAt(X, Z, h, msg); this.look.yaw = h; this.look.pitch = .1; return; } const side = Math.abs(w.x) > 340; let x = clamp(w.x, -334, 334); const z = clamp(w.z, -250, 288); if (Math.abs(x) < 15) x = x < 0 ? -15 : 15; for (let n = 0; n < 12 && this.world.col.blocked(x, 1, z, .6); n++) x += x > 0 ? -3 : 3;
     const h = side ? Math.atan2(-x, 0) : Math.PI; this.placeAt(x, z, h, msg); this.look.yaw = h; this.look.pitch = .1;
   }
   // Your own car, repaired and waiting at the kerb. After an arrest you start again next to it; if you called for it (R) and it can get close, you stay where you are.
@@ -209,6 +210,7 @@ export class Game {
       const X = nodeX(i), Z = nodeZ(j), q = ns ? X + a * 10.5 : X + b, r = ns ? Z + b : Z + a * 10.5, d = Math.abs(Math.hypot(q - x, r - z) - (called ? 7 : 22)); if (Math.abs(q) > 288 || r < -252 || r > 262 || best && d >= best.d) continue;
       if (this.world.col.blocked(q, 1, r, .6) || this.markers.some(m => Math.hypot(m.x - q, m.z - r) < 12)) continue; best = { d, wx: q, wz: r, cx: ns ? X + a * kerb : q, cz: ns ? r : Z + a * kerb, h: ns ? a > 0 ? Math.PI : 0 : a > 0 ? Math.PI / 2 : -Math.PI / 2 };
     }
+    if (!inCity(x, z)) { best = null; const q = [0, 0, 0, 0, 0]; for (const e of NET.edges) if (!e.crooked && !e.bridge && Math.hypot(e.mx - x, e.mz - z) < 160 + e.L / 2 || e === NET.city[0]) for (let s = 16; s < e.L - 16; s += 6) for (const way of [1, -1]) { along2(e, way, s, q); const [X, Z, , dx, dz] = q, a = e.w + (e.walk || 1.5) * .7, b = e.w - H.t.W / 2 - .25, wx = X - dz * a, wz = Z + dx * a, d = Math.abs(Math.hypot(wx - x, wz - z) - (called ? 7 : 22)); if (best && d >= best.d || this.world.col.blocked(wx, groundHeight(wx, wz) + 1, wz, .6)) continue; best = { d, wx, wz, cx: X - dz * b, cz: Z + dx * b, h: Math.atan2(dx, dz) }; } }
     const { wx, wz, cx, cz, h } = best; H.repair(); for (const s of this.lot.all) if (!s.v && Math.hypot(s.x - cx, s.z - cz) < 6) s.gone = true;
     for (const v of this.vehicles) if (v !== H && v.mode !== 'off' && Math.hypot(v.x - cx, v.z - cz) < 7) { if (this.traffic.cars.includes(v)) this.traffic.place(v, { x: cx, z: cz }); else if (v.spot) v.spot.gone = v.dead = true, v.root.visible = false; } this.vehicles = this.vehicles.filter(v => !v.dead || v === H);
     Object.assign(H, { mode: 'parked', x: cx, z: cz, h, y: groundHeight(cx, cz), vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, air: false, pitch: 0, roll: 0, nitro: 1 }); H.sync(1); this.cracks.clear(); const to = Math.atan2(cx - wx, cz - wz); if (called && Math.hypot(cx - x, cz - z) < 45) this.on.fade(); else { this.placeAt(wx, wz, to); this.look.yaw = to; this.look.pitch = .1; } this.on.toast('Your Hotfix GT has been rolled back and is waiting');
@@ -227,7 +229,7 @@ export class Game {
   // The one thing E would do right now. A stop comes first, then whatever is closest.
   choose() {
     const p = this.p; if (this.near) return { kind: 'stop', m: this.near, label: this.near.race ? 'Start the Hotfix Run' : `Open ${this.near.stop.name}` }; if (this.talk.active || this.sinking || this.walker.seat || this.scope) return null;
-    if (p.car) { const v = this.street.rival(); return v && { kind: 'race', v, label: `Race the ${v.name}`, at: v, high: v.t.roof + .7 }; } if (this.police.wanted || this.race) return null;
+    if (p.car) { const v = this.street.rival(), d = !v && !this.police.wanted && this.things.drive(p); if (d) return { kind: 'thing', t: d, label: d.label, at: d, high: 1.7 }; return v && { kind: 'race', v, label: `Race the ${v.name}`, at: v, high: v.t.roof + .7 }; } if (this.police.wanted || this.race) return null;
     const b = p.z > 262 && this.beach.nearBall(p); if (b) return { kind: 'ball', b, label: 'Kick the ball', at: b, high: .7 };
     const t = this.things.nearest(p), q = this.talk.near; if (q && (!t || Math.hypot(q.x - p.x, q.z - p.z) < this.things.d + .3)) return { kind: 'talk', q, label: `Talk to ${q.role.name}`, at: q, high: 1.82 * q.size + .3 }; return t && { kind: 'thing', t, label: t.label || t.d.label, at: t, high: t.d.high };
   }
@@ -292,7 +294,7 @@ export class Game {
   frame(now) {
     const raw = Math.max(0, now - this.last) / 1000; this.last = now; const dt = Math.min(raw, .05); this.watchSpeed(raw);
     if (!this.paused || !this.time) { // always draw one real frame, even if a dialog is already open
-      this.time += dt; const n = dt > .02 ? 2 : 1; for (let i = 0; i < n; i++) this.simulate(dt / n); this.beach.update(dt); this.corner.update(dt); this.crowd.update(dt, this.vehicles, this.p, this.cam.position, this.sight); if (this.started) this.logic(dt); this.debug?.tick(dt); this.updateFx(dt);
+      this.time += dt; const n = dt > .02 ? 2 : 1; for (let i = 0; i < n; i++) this.simulate(dt / n); this.beach.update(dt); this.corner.update(dt); this.world.bridge.update(dt, this); this.world.tend(dt, this); this.world.grow(this.p.x, this.p.z, 3); this.world.trim(this.cam.position); this.world.bob?.(this.p.x, this.p.z); this.crowd.update(dt, this.vehicles, this.p, this.cam.position, this.sight); if (this.started) this.logic(dt); this.debug?.tick(dt); this.updateFx(dt);
       this.sky.update(dt, this.started ? this.p : this.camAt.clone().setY(0)); this.world.update(dt, this.sky, this.time); this.updateLights(); this.camera(dt); this.on.hud(dt);
     }
     const hp = this.walker.phones, ride = this.p.car, head = !ride ? this.walker.torso : ride.t.quiet ? ride.riders[1] : null; hp.visible = !!this.sound.phones && !!head; if (head && hp.parent !== head) { head.add(hp); hp.position.set(0, 0, ride ? .12 : 0); hp.rotation.x = 0; }

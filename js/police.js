@@ -1,9 +1,9 @@
 // Code Police. Patrol cars only act on what they really see, and never leave their cars.
 //   calm -> pursuit (seen or searching) -> busted or calm again
 import * as THREE from '../lib/three.js';
-import { groundHeight, nodeX, nodeZ, COLS, ROWS } from './world.js';
+import { groundHeight, nodeX, nodeZ, COLS, ROWS, hilly } from './world.js';
 import { Vehicle, outOfBounds } from './vehicles.js';
-import { route, street, along, corner } from './roads.js';
+import { route, street, along, corner, inCity, NET, along2 } from './roads.js';
 import { steer, pace } from './pilot.js';
 import { glow } from './textures.js';
 import { POLICE as P, DAMAGE } from './tuning.js';
@@ -27,7 +27,7 @@ export class Police {
   tell(...lines) { for (const [m, tone] of lines) this.say.push([m, tone]); }
 
   /* ---------- seeing ---------- */
-  clear(ax, az, bx, bz, pad = 0) { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 3); for (let i = 1; i < n; i++) { const k = i / n, x = ax + (bx - ax) * k, z = az + (bz - az) * k; if (this.g.world.col.blocked(x, Math.max(0, groundHeight(x, z)) + 1.5, z, pad)) return false; } return true; }
+  clear(ax, az, bx, bz, pad = 0) { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 3), hill = hilly(ax, az) || hilly(bx, bz), y0 = hill && groundHeight(ax, az) + 1.6, y1 = hill && groundHeight(bx, bz) + 1.6; for (let i = 1; i < n; i++) { const k = i / n, x = ax + (bx - ax) * k, z = az + (bz - az) * k; if (hill) { const y = y0 + (y1 - y0) * k; if (groundHeight(x, z) > y || this.g.world.col.blocked(x, y, z, pad)) return false; continue; } /* you can hide behind a hill */ if (this.g.world.col.blocked(x, Math.max(0, groundHeight(x, z)) + 1.5, z, pad)) return false; } return true; }
   sees(v, x, z, chasing) {
     const dx = x - v.x, dz = z - v.z, d = Math.hypot(dx, dz); if (d > P.sight || v.state === 'dead') return false; if (d < P.hear) return true;
     return (chasing || Math.abs(wrap(Math.atan2(dx, dz) - v.h)) < P.view) && this.clear(v.x, v.z, x, z);
@@ -37,7 +37,7 @@ export class Police {
   /* ---------- crimes ---------- */
   // Something happened here. If a patrol car sees it in the next few seconds, it is a crime.
   report(kind, secs = .6) { if (this.state === 'busted') return; const p = this.g.p; this.crime = { kind, x: p.x, z: p.z, left: secs, follow: kind === 'theft' }; }
-  theft(v) { if (v.taken || v === this.g.home || this.g.parked.includes(v) || v.t.quiet) return; v.taken = true; this.report('theft', 4); }
+  theft(v) { if (v.taken || v.spot?.own || v === this.g.home || this.g.parked.includes(v) || v.t.quiet) return; v.taken = true; this.report('theft', 4); }
   // k: how hard the player was hit, o: how hard the other car was
   // mine, theirs: how fast each was closing in. Being hit by a patrol car is not a crime.
   crash(k, other, o, mine = 9, theirs = 0) {
@@ -60,13 +60,13 @@ export class Police {
   wake(v, x, z, h, vx = 0, vz = 0) { this.off(v); Object.assign(v, { mode: 'chase', x, z, h, y: groundHeight(x, z), vx, vz, vy: 0, yaw: 0, steer: 0, stun: 0, air: false, pitch: 0, roll: 0 }); Object.assign(v.unit, { back: 0, stuck: 0, rev: 0, path: null, gone: 0, tries: 0, leaving: false }); v.root.visible = true; v.sync(1); }
   // Join in from a street nearby, but never where you can see it appear
   place(v) {
-    const p = this.g.p, look = p.look || { x: Math.sin(p.h), z: Math.cos(p.h) }; let best = null;
+    const p = this.g.p, look = p.look || { x: Math.sin(p.h), z: Math.cos(p.h) }; let best = null; const L = this.last, all = inCity(L.x, L.z) ? NET.city : NET.edges.filter(e => !e.crooked && !e.bridge && Math.hypot(e.mx - L.x, e.mz - L.z) < 200), q = [0, 0, 0, 0, 0]; if (!all.length) return false;
     for (let n = 0; n < 40; n++) {
-      const ns = Math.random() < .5, i = (Math.random() * (COLS + (ns ? 1 : 0))) | 0, j = (Math.random() * (ROWS + (ns ? 0 : 1))) | 0, s = 14 + Math.random() * 44, x = nodeX(i) + (ns ? 0 : s), z = nodeZ(j) + (ns ? s : 0), ox = x - this.last.x, oz = z - this.last.z, d = Math.hypot(ox, oz), dp = Math.hypot(x - p.x, z - p.z); if (d > 190 || dp < 62) continue;
-      const seen = (x - p.x) * look.x + (z - p.z) * look.z > 0 && dp < 170 && this.clear(p.x, p.z, x, z); if (seen) continue; if (this.g.vehicles.some(o => o !== v && o.mode !== 'off' && Math.hypot(o.x - x, o.z - z) < 7)) continue; if (!best || d < best[2]) best = [x, z, d, ns];
+      const e = all[(Math.random() * all.length) | 0], s = 14 + Math.random() * (e.L - 28); along2(e, 1, s, q); const [x, z, , dx, dz] = q, ox = x - this.last.x, oz = z - this.last.z, d = Math.hypot(ox, oz), dp = Math.hypot(x - p.x, z - p.z); if (d > 190 || dp < 62) continue;
+      const seen = (x - p.x) * look.x + (z - p.z) * look.z > 0 && dp < 170 && this.clear(p.x, p.z, x, z); if (seen) continue; if (this.g.vehicles.some(o => o !== v && o.mode !== 'off' && Math.hypot(o.x - x, o.z - z) < 7)) continue; if (!best || d < best[2]) best = [x, z, d, dx, dz];
       if (n > 14 && best) break;
     }
-    if (!best) return false; const [x, z, , ns] = best, h = ns ? this.last.z > z ? 0 : Math.PI : this.last.x > x ? Math.PI / 2 : -Math.PI / 2; this.wake(v, x, z, h, Math.sin(h) * 12, Math.cos(h) * 12); return true;
+    if (!best) return false; const [x, z, , dx, dz] = best, way = (L.x - x) * dx + (L.z - z) * dz > 0 ? 1 : -1, h = Math.atan2(dx * way, dz * way); this.wake(v, x, z, h, Math.sin(h) * 12, Math.cos(h) * 12); return true;
   }
   // over: called off for good (fast travel, falling in the sea); otherwise you got away
   end(quiet) {
@@ -92,7 +92,7 @@ export class Police {
     for (const v of this.units) {
       if (v.mode !== 'chase') continue; const u = v.unit, I = v.input; if (v.state === 'dead' || this.state === 'busted') { Object.assign(I, { gas: 0, brake: v.speed > .4 && v.forward > 0 ? 1 : 0, steer: 0, hand: v.speed < 2 }); if (v.state === 'dead' && (u.gone += dt) > P.resupply && Math.hypot(v.x - this.g.p.x, v.z - this.g.p.z) > 45 && !this.g.inView(v.x, v.z, 330)) this.off(v); if (v.mode === 'chase') this.step(v, dt); continue; }
       this.steer(v, u, I, dt); this.step(v, dt);
-      if (outOfBounds(v.x, v.y, v.z) || v.x < -352 || v.x > 352) { this.off(v); continue; }
+      if (outOfBounds(v.x, v.y, v.z)) { this.off(v); continue; }
       const far = Math.hypot(v.x - this.last.x, v.z - this.last.z); if (!u.leaving && (far > 260 || u.tries > 3 && Math.hypot(v.x - this.g.p.x, v.z - this.g.p.z) > 40) && !this.g.inView(v.x, v.z, 330)) this.off(v); // hopelessly lost: another one takes over
     }
   }
@@ -100,7 +100,7 @@ export class Police {
   steer(v, u, I, dt) {
     const g = this.g, p = g.p, c = p.car, T = this.last, dx = T.x - v.x, dz = T.z - v.z, d = Math.hypot(dx, dz), vf = v.forward; I.hand = false; I.boost = false; u.back = Math.max(0, u.back - dt); v.boost = u.leaving ? 1 : P.chase * (1 + P.catchUp * clamp((d - 40) / 90, 0, 1));
     let ax, az, want = 60;
-    if (u.leaving) { if (!u.out || Math.hypot(u.out[0] - v.x, u.out[1] - v.z) < 12) { const i = clamp(Math.round((v.x * 2 - p.x - nodeX(0)) / 72) + (Math.random() * 3 | 0) - 1, 0, COLS), j = clamp(Math.round((v.z * 2 - p.z - nodeZ(0)) / 72) + (Math.random() * 3 | 0) - 1, 0, ROWS); u.out = [nodeX(i), nodeZ(j)]; } }
+    if (u.leaving) { if (!u.out || Math.hypot(u.out[0] - v.x, u.out[1] - v.z) < 12) { const i = clamp(Math.round((v.x * 2 - p.x - nodeX(0)) / 72) + (Math.random() * 3 | 0) - 1, 0, COLS), j = clamp(Math.round((v.z * 2 - p.z - nodeZ(0)) / 72) + (Math.random() * 3 | 0) - 1, 0, ROWS); u.out = [nodeX(i), nodeZ(j)]; if (!inCity(v.x, v.z)) { const o = NET.nodes.filter(n => !n.end && Math.hypot(n.x - v.x, n.z - v.z) < 220 && Math.hypot(n.x - p.x, n.z - p.z) > Math.hypot(v.x - p.x, v.z - p.z)), n = o[(Math.random() * o.length) | 0]; if (n) u.out = [n.x, n.z]; } } }
     const goal = u.leaving ? { x: u.out[0], z: u.out[1] } : T, open = !u.leaving && this.seen && (d < 14 || d < 75 && (u.open = (u.look = (u.look || 0) - dt) <= 0 ? (u.look = .12, this.clear(v.x, v.z, T.x, T.z, 1.3)) : u.open));
     if (open) { // eyes on you: aim for where you are about to be
       const sp = Math.hypot(T.vx, T.vz), s = sp > 2 ? T.vx / sp : Math.sin(p.h), k = sp > 2 ? T.vz / sp : Math.cos(p.h), close = Math.max(6, v.speed), lead = clamp(d / close, 0, 1.3), side = u.role === 'left' ? -1 : u.role === 'right' ? 1 : 0, L = c ? c.t.L : 1;
@@ -113,6 +113,7 @@ export class Police {
       const q = u.path, at = along(q, 9 + v.speed * .5); [ax, az] = at; want = pace(q, u.leaving ? 14 : 48);
       if (!u.leaving && d < 25) want = Math.min(want, 16); // searching the last known place
     }
+    want = Math.min(want, g.world.bridge.brink(v.x, v.z, open ? ax : T.x) * .9); // a raised bridge stops the law as well
     const err = steer(v, u, ax, az, want, g.vehicles, u.leaving ? null : c, dt);
     if (Math.abs(err) > 2.2 && vf < 6 && d < 40 && !u.stuck && !(u.rev > 0)) { u.rev = .8; u.side = err > 0 ? -1 : 1; } // you are behind it: turn round in three points
   }
