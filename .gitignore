@@ -1,0 +1,14 @@
+# Notes, references and feedback: not part of the site
+TODO*.MD
+TODO*.md
+feedback/
+refrence_graphic.jpg
+
+# Local tool settings, editors and system files
+.claude/
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
