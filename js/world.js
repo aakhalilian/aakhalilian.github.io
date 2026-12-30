@@ -12,6 +12,7 @@ import { Lots } from './lots.js';
 import { Harbor } from './harbor.js';
 import { Estates } from './estates.js';
 import { Gardens } from './gardens.js';
+import { Plaza } from './plaza.js';
 import { landHeight, makeLand, EDGES, inHarbor, inEstates, street as landStreet, hit, COASTS, FIELDS, FLOORS, stream } from './land.js';
 
 export const PITCH = 72, HALF = 8, COLS = 8, ROWS = 7, X0 = -288, Z0 = -252;
@@ -54,7 +55,7 @@ export function groundHeight(x, z) {
 }
 
 // Sloping ground outside the grid, where gravity counts and cars can leave the road over a crest
-export const hilly = (x, z) => z < -274 || x < -344 || x < -298 && z < -240 || x > 344 || x > 296 && z < -170;
+export const hilly = (x, z) => z < -274 || x < -344 || x < -298 && z < -240 || x > 344 || x > 296 && z < -170 || x > 293 && z < -260;
 // What is under your feet or tyres: hard, grass, dirt, sand or wood
 export function footing(x, z) {
   if (onPier(x, z)) return 'wood'; if (!hilly(x, z)) return z > 260 && Math.abs(x) < 344 ? 'sand' : 'hard'; const y = groundHeight(x, z); if (landStreet(x, z)) return 'hard'; const f = PAVED.find(p => p(x, z, y)); if (f) return f(x, z, y);
@@ -75,6 +76,7 @@ function zone(i, j) {
 export function district(x, z) {
   if (inSquare(x, z)) return 'Runtime Square'; if (Math.abs(z + 252) < 12 && x > -446 && x < -300) return 'Breakpoint Bridge';
   if (x < -440 && inHarbor(x, z)) return z < -500 && x < -850 ? 'Cape Heartbeat' : x < -861 ? 'Port Forward Marina' : 'Upstream Harbor'; if (x < -346) return 'The Mainstream';
+  if (x > 296 && x < 350 && z < -186 && z > -274) return 'Shell Script Plaza';
   if (inEstates(x, z) && (x > 344 || x - 190 > (z + 330) * .1)) return 'Root Access Estates';
   if (z < -274) return 'The Greenfield';
   if (z > 258 && Math.abs(x) < 46 && groundHeight(x, z) === KERB) return 'Deprecated Pier';
@@ -202,7 +204,7 @@ export class World {
   async build(breathe) {
     this.D = {}; this.LOTS = LOTS; this.surveyHarbor(); this.surveyEstates(); makeLand(); PAVED.push((x, z, y) => { if (inHarbor(x, z)) { if (y < -.4) return 'wood'; if (z > 228 || Math.hypot(x + 629, z + 140) < 6.4) return 'hard'; const F = FIELDS.harbor, i = Math.round((x - F.x0) / 2), j = Math.round((z - F.z0) / 2); return z > -300 && F.near[j * F.nx + i] < 17 ? 'hard' : FLOORS.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.at(x, z) !== null) ? 'hard' : null; } return inEstates(x, z) && FLOORS.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.at(x, z) !== null) ? 'hard' : null; }); await breathe(); this.ground(); this.roads(); await breathe(); this.streets(); await breathe();
     for (let i = 0; i < COLS; i++) { for (let j = 0; j < ROWS; j++) this.block(i, j); await breathe(); }
-    for (const step of [this.beach, this.promenade, this.docks, this.hills, this.ramps, this.strings, this.harbor, this.estates, this.poolWater]) { step.call(this); await breathe(); } await this.finish(breathe);
+    for (const step of [this.beach, this.promenade, this.docks, this.hills, this.ramps, this.strings, this.harbor, this.plaza, this.estates, this.poolWater]) { step.call(this); await breathe(); } await this.finish(breathe);
     for (const step of [this.plants, this.lampposts, this.makeProps, this.launch, this.pier]) { await breathe(); step.call(this); } nightlife(this); this.bridge.finish(); await breathe();
   }
   get names() { return STREETS; }
@@ -507,7 +509,7 @@ export class World {
     this.mat.shop = new THREE.MeshStandardMaterial({ ...S.frontAtlas(), roughness: .5, emissive: '#fff', emissiveIntensity: 0 }); this.lit.push(this.mat.shop); await breathe();
     this.mat.signs = new THREE.MeshBasicMaterial({ map: S.signAtlas() }); await breathe(); this.mat.ads = S.screenMaterial(S.adAtlas(this.lite), surface.uTime); await breathe(); this.mat.tube = new THREE.MeshBasicMaterial({ vertexColors: true }); this.mat.tick = new THREE.MeshBasicMaterial({ map: S.ticker() }); this.mat.marq = new THREE.MeshBasicMaterial({ map: S.marquees() }); this.mat.names = new THREE.MeshStandardMaterial({ map: T.streetNames(STREETS), roughness: .5 }); this.neon.push(this.mat.signs);
     for (const [k, c] of [['nsR', '#ff2a1a'], ['nsG', '#22ff88'], ['ewR', '#ff2a1a'], ['ewG', '#22ff88']]) { this.mat[k] = new THREE.MeshBasicMaterial(); this.mat[k].userData.c = new THREE.Color(c); }
-    for (const k in this.B) { const m = this.B[k].mesh(this.mat[k], { cast: !['pave', 'mark', 'names', 'signs', 'ads', 'tube', 'tick', 'marq', 'nsR', 'nsG', 'ewR', 'ewG'].includes(k) }); this.scene.add(...(this.B[k].i.length > 24000 ? split(m, PITCH * 2) : [m])); await breathe(); }
+    for (const k in this.B) { const m = this.B[k].mesh(this.mat[k], { cast: !['pave', 'mark', 'names', 'signs', 'ads', 'tube', 'tick', 'marq', 'nsR', 'nsG', 'ewR', 'ewG'].includes(k) }); this.scene.add(...(this.B[k].i.length > 24000 ? split(m, this.bare ? 60 : PITCH * 2) : [m])); await breathe(); }
     this.glowTex = T.glow();
     const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(this.beacons.flat(), 3));
     this.beaconMat = new THREE.PointsMaterial({ size: 5, map: this.glowTex, color: '#ff3020', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); this.scene.add(new THREE.Points(bg, this.beaconMat));
@@ -531,7 +533,7 @@ export class World {
     const std = o => new THREE.MeshStandardMaterial({ roughness: .92, side: THREE.DoubleSide, vertexColors: true, ...o }), put = (o, e) => { o.scale.setScalar(e.s); o.rotation.y = e.x * 7.3; };
     const bark = weatherproof(std(), { sway: .5 }), leaves = weatherproof(std({ map: N.leafTexture(), alphaTest: .45 }), { sway: .5, key: 'leaf' }), inner = leaves.onBeforeCompile;
     leaves.onBeforeCompile = s => { inner(s); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;'); }; // both sides of a leaf share the crown's shading
-    this.instanced(tree.mesh(bark).geometry, bark, this.trees, put); const crown = this.instanced(N.leafyCrown(), leaves, this.trees, put), c = new THREE.Color(); this.trees.forEach((t, i) => crown.setColorAt(i, c.setHSL(.2 + r() * .1, .28, .62 + r() * .14).multiplyScalar(1.35)));
+    this.instanced(tree.mesh(bark).geometry, bark, this.trees, put); const crown = this.crown = this.instanced(N.leafyCrown(), leaves, this.trees, put), c = new THREE.Color(); this.trees.forEach((t, i) => crown.setColorAt(i, c.setHSL(.2 + r() * .1, .28, .62 + r() * .14).multiplyScalar(1.35)));
     const pm = weatherproof(std(), { sway: 1 }); this.instanced(palm.mesh(pm).geometry, pm, this.palms, put);
     for (const t of this.trees) if (!t.y || t.wild || t.street) this.col.round(t.x, t.z, .3 * Math.max(1, t.s), (t.y || 0) + 6); for (const t of this.palms) this.col.round(t.x, t.z, .32, (t.y || 0) + 6);
     const flat = N.growMap(groundHeight, (x, z) => Math.abs(x + 322) < 5 && Math.abs(z + 40) < 9 || (z < -256 || Math.abs(x) > 296) && landStreet(x, z, 1.6) || hilly(x, z) && (inHarbor(x, z) && z > -372 || LOTS.some(l => l(x, z)))); this.meadow = new N.Meadow(this.scene, flat, surface);
@@ -668,8 +670,9 @@ export class World {
     for (const o of FLOORS) if (o.x0 < -859 || o.z0 > 226) box(o.x0, o.z0, o.x1, o.z1, '#8d7350'); for (const f of this.footprints) turned(f, '#5d626a'); for (const b of this.boatList) turned([b.x, b.z, 3, 9, b.a], '#c8d2d6'); g.fillStyle = '#e8503a'; g.beginPath(); g.arc(-917, -577, 7, 0, 7); g.fill();
     box(PIER.x0, PIER.z0, PIER.x1, PIER.z1, '#8d7350'); box(WHEEL_DECK.x0, WHEEL_DECK.z0, WHEEL_DECK.x1, WHEEL_DECK.z1, '#8d7350');
     g.fillStyle = '#2f7f93'; for (const [x, z, r] of [[-36, 72, 13], [470, -462, 17]]) { g.beginPath(); g.arc(x, z, r, 0, 7); g.fill(); }
+    box(296, -274, 344, -192, '#557f3d'); g.fillStyle = '#b9ad98'; g.beginPath(); g.arc(321, -231, 15, 0, 7); g.fill(); g.fillStyle = '#e2805c'; g.beginPath(); g.arc(321, -231, 5.5, 0, 7); g.fill();
     g.fillStyle = '#d98a35'; for (const r of RAMPS) g.fillRect(r.x - 4, r.z - 4, 8, 8);
     return Object.assign(M, { canvas: c });
   }
 }
-Object.assign(World.prototype, City, Streets, Lots, Gardens, Harbor, Estates, { Builder });
+Object.assign(World.prototype, City, Streets, Lots, Gardens, Harbor, Estates, Plaza, { Builder });

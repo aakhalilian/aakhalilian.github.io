@@ -37,7 +37,7 @@ export const MEADOW = `{
   float rock=smoothstep(.80,.66,vWN.y); grass=mix(grass,vec3(.30,.33,.22),rock*.6);
   if(vWP.z<-262.&&vWP.z>-585.){ float d=vWP.x-trackX(vWP.z), e=abs(d)+(b-.5)*1.5; vec3 dirt=mix(vec3(.44,.31,.19),vec3(.62,.49,.34),fbm(vWP.xz*1.3)); dirt=mix(dirt,vec3(.72,.66,.56),smoothstep(.76,.80,vnoise(vWP.xz*4.2))*.55);
     float rut=smoothstep(3.6,2.9,e)*mix(1.,smoothstep(.35,.85,e),.85); grass=mix(grass,dirt,rut); }
-  if(abs(vWP.x)>338.||vWP.z<-600.){ float beach=1.-smoothstep(-.1,.85,vWP.y+(b-.5)*.9); vec3 sand=mix(vec3(.62,.51,.33),vec3(.50,.40,.26),b); sand=mix(sand,sand*vec3(.62,.62,.68),1.-smoothstep(-1.45,-1.1,vWP.y)); grass=mix(grass,sand,beach); } // the shore: grass thins out into sand
+  if(abs(vWP.x)>338.||vWP.z<-600.){ float beach=1.-smoothstep(-.1,.85,vWP.y+(b-.5)*.9); if(vWP.x>300.&&vWP.z<-197.) beach*=smoothstep(352.,357.,vWP.x); vec3 sand=mix(vec3(.62,.51,.33),vec3(.50,.40,.26),b); sand=mix(sand,sand*vec3(.62,.62,.68),1.-smoothstep(-1.45,-1.1,vWP.y)); grass=mix(grass,sand,beach); } // the shore: grass thins out into sand
   diffuseColor.rgb=grass; }`;
 
 /* ---------- where things grow ---------- */
@@ -69,7 +69,7 @@ export class Meadow {
         Object.assign(s.uniforms, this.u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + HEAD).replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', `vec3 transformed=position; vec4 pl=plot(seed.xy); float far=length(pl.xy-uEye.xz)/uSpan*2.; ${body}`);
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying float vUp; uniform float uSnow;').replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;').replace('#include <color_fragment>', frag);
       };
-      m.customProgramCacheKey = () => 'meadow' + frag.length; const all = new THREE.Group(), each = Math.round(n / TILES / TILES); scene.add(all);
+      m.customProgramCacheKey = () => 'meadow' + frag.length; const all = new THREE.Group(), each = Math.round(n / TILES / TILES); scene.add(all); (this.parts ||= []).push(all);
       for (let i = 0; i < TILES; i++) for (let j = 0; j < TILES; j++) {
         const q = new THREE.InstancedBufferGeometry(); q.index = g.index; for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); const a = new Float32Array(each * 4); for (let k = 0; k < a.length; k += 4) a.set([(i + r()) / TILES, (j + r()) / TILES, r(), r()], k); q.setAttribute('seed', new THREE.InstancedBufferAttribute(a, 4)); q.instanceCount = each;
         const mesh = new THREE.Mesh(q, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = cast; all.add(mesh); this.squares.push({ mesh, i, j, each, all });
@@ -113,6 +113,10 @@ export function leafTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = rng(21);
   for (let i = 0; i < 46; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 46, v = 190 + r() * 65; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.ellipse(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 13 + r() * 6, 6 + r() * 3, r() * 6.28, 0, 7); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+export function plainCrown() { // the same tree as three smooth balls, for machines without a graphics chip
+  const pos = [], nor = [], uv = [], col = [], idx = [], c = new THREE.Color(), lo = new THREE.Color('#1f5a2c'), hi = new THREE.Color('#8fbf3f'); for (const [x, y, z, R] of [[0, 5.3, 0, 2.5], [1.5, 4.3, .5, 1.75], [-1.4, 4.4, -.4, 1.9]]) { const g = new THREE.IcosahedronGeometry(R, 1), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const a = P.getX(i), b = P.getY(i), d = P.getZ(i); idx.push(pos.length / 3); pos.push(a + x, b * .88 + y, d + z); nor.push(a / R, b / R, d / R); uv.push(.5, .5); c.copy(lo).lerp(hi, S(2.6, 7.6, b * .88 + y) * .75 + .1); col.push(c.r, c.g, c.b); } }
+  const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); g.setIndex(idx); return g;
 }
 export function leafyCrown() { // cards scattered over a few overlapping balls, lit as if they were one soft mass
   const r = rng(33), pos = [], nor = [], uv = [], col = [], idx = [], balls = [[0, 5.2, 0, 2.3], [1.5, 4.3, .6, 1.6], [-1.4, 4.5, -.5, 1.75], [.3, 6.6, -.4, 1.6], [-.5, 4.0, 1.4, 1.4], [.6, 4.4, -1.6, 1.4]], c = new THREE.Color(), lo = new THREE.Color('#1f5a2c'), hi = new THREE.Color('#8fbf3f'), v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();

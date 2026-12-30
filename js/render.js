@@ -179,8 +179,8 @@ export class Pipeline {
   compile() { // must match the targets used in render()
     const jobs = [], r = this.r; for (const [m, t] of [[this.aoMat, this.ao], [this.litMat, this.lit], [this.beamMat, this.beams], [this.gradeMat, this.ldr], [this.paintMat, null]]) { this.quad.material = m; r.setRenderTarget(t); jobs.push(r.compileAsync(this.quadScene, this.quadCam)); } return jobs;
   }
-  async warm() {
-    const r = this.r, rest = () => new Promise(ok => setTimeout(ok, 24)); await rehearse(r, this.scene, this.cam, this.gb, rest);
+  async warm(known = false) {
+    const r = this.r, rest = () => new Promise(ok => setTimeout(ok, 24)); if (!known) await rehearse(r, this.scene, this.cam, this.gb, rest);
     this.prepare(1); for (const [m, t] of [[this.aoMat, this.ao], [this.litMat, this.lit], [this.beamMat, this.beams], [this.gradeMat, this.ldr]]) { this.pass(m, t); r.setRenderTarget(null); await rest(); } this.bloom.render(r, null, this.lit, 0, false); r.setRenderTarget(null); await rest();
   }
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.quadScene, this.quadCam); }

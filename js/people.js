@@ -102,7 +102,7 @@ export class Crowd {
       p.x = p.net ? x : p.cx + x; p.z = p.net ? z : p.cz + z; p.y = groundHeight(p.x, p.z) + Math.sin(p.hop * Math.PI) * 2.7; // up and over the bonnet
       if (held || p.yaw != null) { const base = a + back; p.yaw ??= base; const q = (held ? p.hold : base) - p.yaw, turn = Math.atan2(Math.sin(q), Math.cos(q)); p.yaw += turn * Math.min(1, dt * 5.5); if (!held && Math.abs(turn) < .06) p.yaw = null; } // stop and turn to whoever is talking to them, then go on their way
       const dx = p.x - eye.x, dz = p.z - eye.z, far = Math.hypot(dx, dz, p.y - eye.y); if (far > 230 || !sight.sees(p.x, p.y + 1, p.z, 2 + far * .12)) return; // the camera moves after this, so leave room for it to turn
-      const set = far < 26 && this.near[p.kind].n < 24 ? this.near : this.far, c = p.who.look[2], old = p.kind[0] === 'o', P = walk(p.st, go / p.size, p.walk, this.time); let y = p.y;
+      const set = far < 26 && this.near[p.kind].n < (this.close ?? 24) ? this.near : this.far, c = p.who.look[2], old = p.kind[0] === 'o', P = walk(p.st, go / p.size, p.walk, this.time); let y = p.y;
       if (p.hop <= 0) { // carrying something keeps that arm busy
         y += P.drop * p.size; if (p.says > 0) { const g = Math.sin(p.says * 5) * .16; P[3] = -.32 + g; P[9] = -1.15 + g * 1.6; } else if (c === 3) { if (old) { P[3] = P[3] * .5 - .16; P[9] = -.22; } else { P[3] = -.38; P[9] = -1.5; P[13] += .03; } } else if (c === 2 && p.kind === 'man') { P[2] *= .5; P[8] *= .4; }
       }

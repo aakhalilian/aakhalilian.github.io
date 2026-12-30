@@ -91,6 +91,18 @@ export const STREETLIFE = {
   horn: [14, 46], siren: [80, 210], gull: [7, 24], chat: [5, 15], passing: 4, reach: 42,
 };
 
+// The graphics levels: Max, Medium and Fast, the three that G goes through, and Fast without shadows for machines that need even less.
+// fps: what the game aims for. limit: never draw more often than this (0: as often as the screen can; phones always stop at fps, to spare the battery)
+// side: the most pixels along the longer side of the picture (0: no limit). dpr, phone: the most pixels per point on sharp screens, on a computer and on a phone
+// floor: how far the picture may shrink when the machine can't keep up, before anything else changes. blades, flowers: share of the grass and flowers
+// view: how far you can see, in metres, before haze takes over (0: to the horizon). simple: plain balls for treetops
+export const LEVELS = [
+  { id: 'max', fps: 60, limit: 0, side: 0, dpr: 1.5, phone: 1.5, floor: .7, shadows: true, blades: 1, flowers: 1 },
+  { id: 'medium', fps: 60, limit: 0, side: 0, dpr: 1, phone: 1.25, floor: .7, shadows: true, blades: 30 / 52, flowers: 6 / 9 },
+  { id: 'fast', fps: 30, limit: 30, side: 768, dpr: 1, phone: 1, floor: .7, shadows: true, blades: 14 / 52, flowers: 3.5 / 9 },
+  { id: 'fast', fps: 30, limit: 30, side: 768, dpr: 1, phone: 1, floor: .55, shadows: false, blades: 0, flowers: 0, view: 240, simple: true },
+];
+
 // Extra looks on top of the painted picture. Each has four numbers, one per graphics level: ray traced, painted, fast, plain. 0 turns it off there.
 export const LOOK = {
   grade: [1, 1, 0, 0], // warm sunsets, cool nights: how far the colours move with the time of day

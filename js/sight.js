@@ -11,7 +11,7 @@ export class Sight {
   }
   // Is a ball at x, y, z with this radius in view, or the shadow it throws on its way down to the ground?
   sees(x, y, z, r, casts = true) {
-    if (this.all || !this.ready) return true; const p = this.p, h = casts ? Math.max(0, y + r + 8) : 0; for (let i = 0; i < 30; i += 5) { const d = p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3]; if (d < -r && d + p[i + 4] * h < -r) return false; } return true;
+    if (this.all || !this.ready) return true; const o = this.also; if (o && Math.hypot(x - o.x, y - o.y, z - o.z) < o.r + r) return true; /* seen in the mirror */ const p = this.p, h = casts ? Math.max(0, y + r + 8) : 0; for (let i = 0; i < 30; i += 5) { const d = p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3]; if (d < -r && d + p[i + 4] * h < -r) return false; } return true;
   }
   // From now on only draw the copies of this mesh that are seen. Moving or colouring one of them works as before.
   keep(m, extra = 0) {

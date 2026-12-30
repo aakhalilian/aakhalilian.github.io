@@ -22,6 +22,19 @@ SC.shadowmap_pars_fragment = SC.shadowmap_pars_fragment.replace('vSunShadowWorld
 SC.lights_physical_pars_fragment = SC.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;',
   'vec3 irradiance = mix( dotNL, smoothstep( .0, .42, dotNL ) * ( .66 + .34 * dotNL ), .8 ) * directLight.color;');
 
+// Without shadows (the lowest level, for machines that draw with the processor) light is worked out the short way: sun, sky and a hint of shine.
+const plain = (chunk, short = '') => { SC[chunk] = `#if defined(USE_SHADOWMAP) || defined(PHYSICAL) || !defined(STANDARD)\n${SC[chunk]}\n#else\n${short}\n#endif`; };
+plain('lights_physical_fragment'); plain('lights_fragment_maps'); plain('lights_fragment_end');
+plain('lights_fragment_begin', `{ IncidentLight l; vec3 sky=vec3(0.); float shine=1.-roughnessFactor; shine*=shine;
+  #if NUM_HEMI_LIGHTS > 0
+    sky=getHemisphereLightIrradiance(hemisphereLights[0],normal); reflectedLight.indirectSpecular+=hemisphereLights[0].skyColor*shine*(.06+.3*metalnessFactor)*pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
+  #endif
+  reflectedLight.indirectDiffuse+=(sky*1.4+ambientLightColor)*RECIPROCAL_PI*diffuseColor.rgb;
+  #if NUM_SUN_LIGHTS > 0
+    getSunLightInfo(sunLights[0],l); float d=max(dot(normal,l.direction),0.); reflectedLight.directDiffuse+=l.color*smoothstep(0.,.42,d)*(.66+.34*d)*RECIPROCAL_PI*diffuseColor.rgb;
+  #endif
+}`);
+
 const C = h => new THREE.Color(h);
 
 // Keyed by the sine of the sun's height: night -> twilight -> sunset -> morning -> noon
@@ -100,7 +113,7 @@ export function weatherproof(mat, { puddles = 0, sway = 0, extra = '', head = ''
         vWP=(modelMatrix*wp0).xyz; vWN=normalize(mat3(modelMatrix)*wn0);
         #include <project_vertex>`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uWet,uSnow;${NOISE}${head}${puddles ? RINGS : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uWet,uSnow;${NOISE}\n#ifndef USE_SHADOWMAP\n#define fbm vnoise\n#endif\n${head}${puddles ? RINGS : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float up=smoothstep(.55,.9,vWN.y); float wash=fbm(vWP.xz*.11+vWP.y*.17); diffuseColor.rgb*=mix(vec3(.80,.86,.96),vec3(1.12,1.08,1.0),wash);
         ${extra}
@@ -276,7 +289,7 @@ export class Sky {
     u.uGlow.value.copy(L('glow')); u.uSunCol.value.copy(L('sun'));
     u.uNight.value = this.night; u.uCloud.value = n.cloud; u.uDim.value = n.dim; u.uFlash.value = f;
     u.uFogK.value = THREE.MathUtils.smoothstep(n.fog, .003, .012);
-    this.scene.fog.color.copy(u.uHor.value).addScalar(f * .18); this.scene.fog.density = n.fog;
+    this.scene.fog.color.copy(u.uHor.value).addScalar(f * .18); this.scene.fog.density = Math.max(n.fog, this.thick || 0);
 
     // The one shadow-casting light is the sun by day and the moon by night.
     const moon = e < -.03, dir = moon ? new THREE.Vector3(-sun.x * .7, Math.max(-sun.y, .3) + .15, -sun.z - .2).normalize() : sun;

@@ -8,7 +8,7 @@ const R = Math.random, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
 // Length of the part that repeats, in seconds. spare: a stand-in made of noise when the recording can't be loaded
 const BEDS = { road: { len: 22, spare: 260 }, crowd: { len: 22 }, waves: { len: 26, spare: 620 }, birds: { len: 19.994 } }, CALLS = [[0, 4.1], [4.6, 3.1], [8.2, 7.4]];
 // How built-up each part of town sounds: traffic, people
-const PLACE = { 'Runtime Square': [1, 1], 'Downtown Main': [1, .9], Middleware: [.75, .8], 'Legacy District': [.5, .6], 'Merge Heights': [.34, .45], 'Fork Park': [.3, .6], 'Port 8080': [.55, .35], 'Legacy Coast': [.35, .4], 'Null Beach': [.16, .9], 'Deprecated Pier': [.08, 1], 'The Greenfield': [.05, .15], 'Upstream Harbor': [.6, .75], 'Port Forward Marina': [.12, .8], 'Breakpoint Bridge': [.5, .4], 'The Mainstream': [.3, .3], 'Cape Heartbeat': [.04, .2], 'Root Access Estates': [.12, .25] };
+const PLACE = { 'Runtime Square': [1, 1], 'Downtown Main': [1, .9], Middleware: [.75, .8], 'Legacy District': [.5, .6], 'Merge Heights': [.34, .45], 'Fork Park': [.3, .6], 'Port 8080': [.55, .35], 'Legacy Coast': [.35, .4], 'Null Beach': [.16, .9], 'Deprecated Pier': [.08, 1], 'The Greenfield': [.05, .15], 'Upstream Harbor': [.6, .75], 'Port Forward Marina': [.12, .8], 'Breakpoint Bridge': [.5, .4], 'The Mainstream': [.3, .3], 'Cape Heartbeat': [.04, .2], 'Root Access Estates': [.12, .25], 'Shell Script Plaza': [.3, .5] };
 
 export class Ambience {
   constructor(ac, out, noise) {
