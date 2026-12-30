@@ -9,11 +9,11 @@ const HEADLINES = ['Local man reads documentation, survives', 'City council vote
 const SNACKS = ['A can of Null Cola. Refreshingly empty.', 'Byte-size chips. Eight of them.', 'Out of memory bars. You get the wrapper.', 'Energy drink: Force Push. Now you regret nothing.', 'A warm sandwich. It was cached.'];
 export const KINDS = {
   bench: { reach: 1.9, label: 'Sit down', high: 1.25, seats: [[-.45, .04, .47, 'sit'], [.45, .04, .47, 'sit']] },
-  cafe: { reach: 1.8, label: 'Take a seat', high: 1.5, seats: [[-.74, 0, .45, 'sit', Math.PI / 2], [.74, 0, .45, 'sit', -Math.PI / 2]] },
+  cafe: { reach: 1.8, label: 'Take a seat', high: 1.5, seats: [[-.74, 0, .45, 'desk', Math.PI / 2], [.74, 0, .45, 'desk', -Math.PI / 2]] },
   lounger: { reach: 2, label: 'Lie back', high: 1.2, seats: [[0, -.2, .38, 'lounge']] },
   towel: { reach: 1.6, label: 'Lie down in the sun', high: .9, seats: [[0, -.15, .06, 'floor']] },
   vending: { reach: 1.7, label: 'Buy a snack', high: 2.1, use: g => { beep(g, 520); setTimeout(() => g.sound.burst(.16, 500, .12), 380); say(g, pick(SNACKS)); } },
-  atm: { reach: 1.6, label: 'Check your balance', high: 1.9, use: g => { beep(g, 880); say(g, `Balance: ${g.found.size} of ${g.stops.length} stops, ${g.stars.size} stars, ${g.save.wins || 0} races won`); } },
+  atm: { reach: 1.6, label: 'Check your balance', high: 1.9, use: g => { beep(g, 880); say(g, `Balance: ${g.found.size} of ${g.stops.length} stops, ${g.coins.size} coins, ${g.save.wins || 0} races won`); } },
   phone: { reach: 1.6, label: 'Pick up the phone', high: 2.4, use: g => { beep(g, 440); setTimeout(() => beep(g, 440), 300); say(g, `A voice says: "${g.talk.hint()}"`); } },
   news: { reach: 1.5, label: 'Read the headline', high: 1.5, use: g => say(g, pick(HEADLINES)) },
   meter: { reach: 1.35, label: 'Feed the meter', high: 1.75, use: g => { beep(g, 1200, .05); say(g, pick(['Two more hours. Nobody was checking.', 'The meter says thank you. In hex.', 'Paid. This may be the only car park with good manners.'])); } },

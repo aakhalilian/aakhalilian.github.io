@@ -1,7 +1,7 @@
 // Talking to people. idle -> open (they turn to you) -> thinking -> open -> idle. Only ever one conversation at a time.
 import * as THREE from '../lib/three.js';
 import { route } from './roads.js';
-import { NAMES, PEOPLE, GREET, MOMENT, TOPICS, WAY, HINT, ALL_DONE, NO_STARS, FACTS, DODGE, PLACE, SPOTS, POINT } from './lines.js';
+import { NAMES, PEOPLE, GREET, MOMENT, TOPICS, WAY, HINT, ALL_DONE, NO_COINS, FACTS, DODGE, PLACE, SPOTS, POINT } from './lines.js';
 import { SQUARE } from './city.js';
 import { TALK } from './tuning.js';
 
@@ -81,9 +81,9 @@ export class Talk {
     const r = this.who.role; let list = TOPICS.filter(t => !r.asked.has(t.id)); if (!list.length) { r.asked.clear(); list = TOPICS; } const t = list.includes(this.bagged = this.topics.draw(TOPICS)) ? this.bagged : pick(list); r.asked.add(t.id); this.reply(this.bag.draw(t.ask), this.answer(t), t.free);
   }
   answer(t) {
-    const r = this.who.role, g = this.g; if (t.id === 'work') return `I'm ${an(r.job)}. ${r.work}`; if (t.id === 'weather') return this.bag.draw(t.answer[g.sky.weather]); if (t.answer === 'place') return this.way(); if (t.answer === 'star') return this.hint(); return this.fill(this.bag.draw(t.answer[r.tone]));
+    const r = this.who.role, g = this.g; if (t.id === 'work') return `I'm ${an(r.job)}. ${r.work}`; if (t.id === 'weather') return this.bag.draw(t.answer[g.sky.weather]); if (t.answer === 'place') return this.way(); if (t.answer === 'coin') return this.hint(); return this.fill(this.bag.draw(t.answer[r.tone]));
   }
-  hint() { const left = HINT.filter((_, i) => !this.g.stars.has(i)); return left.length ? pick(left) : NO_STARS[0]; }
+  hint() { const left = HINT.filter((_, i) => !this.g.coins.has(i)); return left.length ? pick(left) : NO_COINS[0]; }
   // Point out somewhere they have not been yet, with real directions
   way(slug) {
     const g = this.g, p = g.p, m = g.markers.filter(q => q.stop && (slug ? q.stop.slug === slug : !g.found.has(q.stop.slug))).map(q => [route(p.x, p.z, { x: q.x, z: q.z, spot: q.stop.spot }).length * (q.stop.kind === 'project' ? 1 : 1.6), q]).sort((a, b) => a[0] - b[0]).slice(0, 2); if (!m.length) return pick(ALL_DONE);

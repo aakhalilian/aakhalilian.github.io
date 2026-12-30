@@ -5,8 +5,8 @@ const $ = id => document.getElementById(id), KEY = 'costa-commit';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const all = [...PROJECTS.map((p, i) => ({ ...p, kind: 'project', tab: `Exit ${i + 1}`, no: i + 1 })), ...PLACES.map(p => ({ ...p, kind: 'place', tab: 'Services', no: p.slug[0].toUpperCase() }))];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
-let game, hud, store = { found: [], stars: [], best: 0, tips: [], wins: 0 };
-try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* private mode: play without saving */ }
+let game, hud, store = { found: [], coins: [], best: 0, tips: [], wins: 0 };
+try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; if (store.stars) { if (!store.coins.length) store.coins = store.stars; delete store.stars; } } catch { /* private mode: play without saving */ }
 
 document.querySelectorAll('[data-site=name]').forEach(e => { e.textContent = SITE.name; }); document.title = SITE.name; document.body.classList.toggle('touch', touch);
 
@@ -65,7 +65,8 @@ let tt, bt;
 const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2300); };
 const banner = (a, b, tone = '') => { const e = $('banner'); e.dataset.tone = tone; e.children[0].textContent = a; e.children[1].textContent = b; e.classList.add('on'); clearTimeout(bt); bt = setTimeout(() => e.classList.remove('on'), 3600); };
 let at; const alert = (m, tone = 'warn', secs = 3.4) => { const e = $('alert'); e.textContent = m; e.dataset.tone = tone; e.classList.add('on'); clearTimeout(at); at = setTimeout(() => e.classList.remove('on'), secs * 1000); };
-const wanted = (on, sev, note) => { const e = $('wanted'); e.hidden = !on; if (on) { e.children[0].textContent = sev; e.children[1].textContent = note; } };
+let had = 0; // stars for how badly the Code Police want you. A new one pops in; they blink while nobody can see you
+const wanted = (on, n, of, lost) => { const e = $('wanted'), s = e.children[0]; e.hidden = !on; if (!on) { had = 0; return; } e.classList.toggle('lost', lost); s.innerHTML = Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : ''}${i < n && i >= had ? ' new' : ''}">★</i>`).join(''); s.setAttribute('aria-label', `Wanted level ${n} of ${of}`); e.children[1].textContent = lost ? 'Searching for you' : 'In pursuit'; had = n; };
 const fade = () => { const f = $('fade'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); };
 
 /* ---------- controls ---------- */
@@ -89,19 +90,19 @@ document.querySelectorAll('[data-hold]').forEach(b => { b.addEventListener('poin
 document.querySelector('[data-tap=swap]').onclick = () => game.swap(); $('t-fix').onclick = () => game.recover();
 
 /* ---------- boot ---------- */
-if (location.hash === '#list') view('list');
+const reading = location.hash === '#list'; if (reading) view('list');
 async function boot() {
   const slug = location.hash.slice(1);
   try {
     const code = Promise.all([import('./game.js'), import('./hud.js')]), fonts = Promise.all(['900 40px Overpass', ...['Pacifico', 'Monoton', 'Limelight', 'Bungee', 'Abril Fatface', 'Press Start 2P'].map(f => `40px "${f}"`)].map(f => document.fonts.load(f).catch(() => {}))), wait = s => new Promise(r => setTimeout(r, s * 1000)), least = wait(8);
     const [{ Game }, { Hud }] = await code; await Promise.race([fonts, Promise.all([least, wait(2.5)])]); // the signs are painted once, so give their lettering a fair chance on a slow connection
     await new Promise(r => setTimeout(r, 30)); // let the title paint first
-    game = new Game($('view'), { site: SITE, projects: PROJECTS, places: PLACES, calm, lite: touch, save: store, on: {
-      toast, banner, alert, wanted, fade, car: toast, hud: dt => hud?.tick(dt), stop: (slug, first) => { justFound = first && all.find(p => p.slug === slug).kind === 'project'; openStop(slug); }, save: s => { store = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not saved */ } } } });
+    const g = new Game($('view'), { site: SITE, projects: PROJECTS, places: PLACES, calm, lite: touch, save: store, on: {
+      toast, banner, alert, wanted, fade, car: toast, hud: dt => hud?.tick(dt), stop: (slug, first) => { justFound = first && all.find(p => p.slug === slug).kind === 'project'; openStop(slug); }, save: s => { store = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not saved */ } } } }); await g.build(); game = g;
     hud = new Hud(game); if (new URLSearchParams(location.search).has('debug')) { const { Debug } = await import('./debug.js'); game.debug = new Debug(game); } await game.ready(); window.game = game; settle(); $('play').disabled = false; $('play').textContent = store.found.length ? 'Keep exploring' : 'Start driving';
     if (all.some(p => p.slug === slug)) openStop(slug);
   } catch (err) {
     console.error(err); $('note').textContent = 'The city could not start in this browser, so here is everything as a list.'; $('note').hidden = false; $('play').hidden = true; view('list'); $('close-list').hidden = true; $(`row-${slug}`)?.scrollIntoView();
   }
 }
-boot();
+if (reading) $('close-list').addEventListener('click', boot, { once: true }); else boot(); // whoever comes for the list is not made to load a city

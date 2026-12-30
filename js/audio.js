@@ -2,6 +2,7 @@
 // Every live station here publishes its stream address for outside players; keep it that way when adding one.
 // low = a smaller stream for phones, now = where to ask what is playing.
 import { Engine, Siren } from './engine.js';
+import { Ambience } from './ambience.js';
 
 const STATIONS = [
   { name: 'Code Radio', by: 'freeCodeCamp', style: 'beats to code to', url: 'https://coderadio-admin-v2.freecodecamp.org/listen/coderadio/radio.mp3', low: 'https://coderadio-admin-v2.freecodecamp.org/listen/coderadio/low.mp3', now: 'https://coderadio-admin-v2.freecodecamp.org/api/nowplaying/coderadio', song: d => (Array.isArray(d) ? d[0] : d).now_playing.song },
@@ -34,7 +35,7 @@ export class Sound {
     this.master = G(this.muted ? 0 : .8, ac.destination); const n = this.noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const loop = (type, f, q) => { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = G(0, this.master); s.buffer = n; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; s.connect(b).connect(g); s.start(); return { g, b }; };
     this.skid = loop('bandpass', 1150, 5); this.rain = loop('highpass', 1900, .4); this.wind = loop('lowpass', 320, .6);
-    this.engine = new Engine(ac, this.master, n); this.siren = new Siren(ac, this.master);
+    this.engine = new Engine(ac, this.master, n); this.siren = new Siren(ac, this.master); this.street = new Ambience(ac, this.master, n);
     this.music = G(.2, this.master); this.next = ac.currentTime + .1; this.hiss = loop('bandpass', 2600, .5); this.sync(true);
   }
 

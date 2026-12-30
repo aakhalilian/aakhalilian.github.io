@@ -6,7 +6,7 @@ export const TIPS = [
   { id: 'out', first: 1, keys: ['F'], tap: 'Tap Get out to leave the car', text: 'Get out of the car', when: g => wheels(g) && g.played > 2.5, done: foot },
   { id: 'talk', first: 2, keys: ['E'], tap: 'Get close to people and tap the yellow button to talk', text: 'Talk to people in the street when you are on foot', when: g => g.talk.near || g.played > 11, done: g => g.talk.active },
   { id: 'signs', first: 3, text: 'Follow the green sign. Every exit is a project.', when: g => wheels(g) && g.played > 19 && !g.found.size, done: g => g.found.size > 0 },
-  { id: 'police', first: 0, text: 'Code Police are after you and will try to disable your car. Stay out of their sight to lose them.', secs: 9, when: g => g.police.wanted, done: g => !g.police.wanted },
+  { id: 'police', first: 0, text: 'Code Police are after you. More stars, more patrol cars. Stay out of their sight to lose them.', secs: 9, when: g => g.police.wanted, done: g => !g.police.wanted },
   { id: 'repair', first: 1, keys: ['R'], text: 'Repair the car and put it back on the road', desk: true, when: g => wheels(g) && !g.police.wanted && (g.p.car.state === 'severe' || g.p.car.state === 'failing'), done: g => foot(g) || g.p.car.state === 'ok' },
   { id: 'in', first: 1, keys: ['F'], tap: 'Tap Get in. Any car, bus, truck or bike will do.', text: 'Get in. Any car, bus, truck or bike will do.', when: g => foot(g) && !g.walker.seat && g.ride, done: wheels },
   { id: 'nitro', first: 2, keys: ['Shift'], tap: 'Hold the Nitro button for a burst of speed', text: 'Hold for nitro', when: g => wheels(g) && g.p.car.t.nitro && g.p.car.forward > 9 && g.played > 24, done: g => foot(g) || g.p.car.burning },

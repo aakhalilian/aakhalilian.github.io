@@ -1,6 +1,7 @@
 // Vehicle bodywork. Cars are lofted: smooth cross-sections swept from tail to nose, with the glass
 // cut from the same surface as the roof so everything lines up.
 import * as THREE from '../lib/three.js';
+import { mapPanes } from './glass.js';
 
 // z runs from tail (-) to nose (+). cab = [rear glass base, rear glass top, windscreen top, windscreen base]
 export const TYPES = {
@@ -57,7 +58,17 @@ function slab(w, h, d, rad, x, y, z, hex, seg = 3) { // rounded box
   const s = new THREE.Shape(), W = w / 2 - rad, H = h / 2 - rad; s.absarc(W, H, rad, 0, Math.PI / 2); s.absarc(-W, H, rad, Math.PI / 2, Math.PI); s.absarc(-W, -H, rad, Math.PI, Math.PI * 1.5); s.absarc(W, -H, rad, Math.PI * 1.5, Math.PI * 2); const b = Math.min(rad * .7, .14);
   return tint(at(new THREE.ExtrudeGeometry(s, { depth: d - b * 2, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: seg, curveSegments: 5 }).translate(0, 0, -(d - b * 2) / 2), x, y, z), hex);
 }
-const merge = l => THREE.mergeGeometries(l.flat(3).map(g => { for (const k in g.attributes) if (!['position', 'normal', 'uv', 'color', 'rough', 'part'].includes(k)) g.deleteAttribute(k); return g; }));
+// Corners that are the same in every way are stored once, so the graphics card works each of them out once
+function weld(g) {
+  const A = Object.values(g.attributes), n = A[0].count, W = A.reduce((s, a) => s + a.itemSize, 0), F = new Float32Array(W), U = new Uint32Array(F.buffer), size = 1 << Math.ceil(Math.log2(n * 2 + 2)), slot = new Int32Array(size).fill(-1), all = new Uint32Array(n * W), index = new Uint32Array(n); let m = 0;
+  for (let i = 0; i < n; i++) {
+    let w = 0, h = 0; for (const a of A) for (let c = 0, k = a.itemSize, o = i * k; c < k; c++) F[w++] = a.array[o + c] + 0; for (let c = 0; c < W; c++) h = Math.imul(h ^ U[c], 0x5bd1e995) ^ h >>> 13;
+    let s = (h >>> 0) % size; for (; slot[s] >= 0; s = (s + 1) % size) { const o = slot[s] * W; let c = 0; while (c < W && all[o + c] === U[c]) c++; if (c === W) break; } if (slot[s] < 0) { all.set(U, m * W); slot[s] = m++; } index[i] = slot[s];
+  }
+  const q = new THREE.BufferGeometry(), src = new Float32Array(all.buffer); let at = 0; for (const k in g.attributes) { const c = g.attributes[k].itemSize, a = new Float32Array(m * c); for (let i = 0; i < m; i++) for (let j = 0; j < c; j++) a[i * c + j] = src[i * W + at + j]; q.setAttribute(k, new THREE.BufferAttribute(a, c)); at += c; }
+  q.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(index) : index, 1)); return q;
+}
+const merge = l => THREE.mergeGeometries(l.flat(3).map(g => { for (const k in g.attributes) if (!['position', 'normal', 'uv', 'color', 'rough', 'part', 'pane'].includes(k)) g.deleteAttribute(k); return g; }));
 function curve(pts) { // smooth interpolation that never overshoots
   const n = pts.length, d = [], m = []; for (let i = 0; i < n - 1; i++) d.push((pts[i + 1][1] - pts[i][1]) / (pts[i + 1][0] - pts[i][0])); for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]));
   return x => { if (x <= pts[0][0]) return pts[0][1]; if (x >= pts[n - 1][0]) return pts[n - 1][1]; let i = 0; while (x > pts[i + 1][0]) i++; const h = pts[i + 1][0] - pts[i][0], t = (x - pts[i][0]) / h, a = t * t, b = a * t; return (2 * b - 3 * a + 1) * pts[i][1] + (b - 2 * a + t) * h * m[i] + (3 * a - 2 * b) * pts[i + 1][1] + (b - a) * h * m[i + 1]; };
@@ -133,11 +144,15 @@ export const pedalParts = () => pedals ||= {
   crank: merge([tube(V(.06, 0, 0), V(.06, PEDAL.arm, 0), .012, '#cdd4da'), box(.1, .02, .07, .11, PEDAL.arm, 0, '#15181c'), tube(V(-.06, 0, 0), V(-.06, -PEDAL.arm, 0), .012, '#cdd4da'), box(.1, .02, .07, -.11, -PEDAL.arm, 0, '#15181c')]),
   legs: [false, true].map(me => ({ thigh: merge(limb(V(0, 0, 0), V(0, PEDAL.thigh, 0), .082, leg(me))), shin: merge(limb(V(0, 0, 0), V(0, PEDAL.shin, 0), .06, leg(me))), shoe: merge([box(.1, .08, .25, 0, 0, .04, '#f2f2ee')]) })),
 };
+const riders = {};
 export function rider(kind, me) {
-  const top = me ? '#f0a51e' : ['#d8513c', '#3f8fd0', '#6d9a5b'][(Math.random() * 3) | 0], jeans = leg(me), skin = '#c98f68', b = kind === 'bicycle', sc = kind === 'scooter', hip = V(0, b ? .98 : sc ? .82 : .84, b ? -.24 : sc ? -.34 : -.3), neck = V(0, b ? 1.46 : sc ? 1.36 : 1.32, sc ? -.24 : .06), g = [];
+  const shirt = (Math.random() * 3) | 0; return riders[kind + (me ? 'me' : shirt)] ||= dressed(kind, me, shirt);
+}
+function dressed(kind, me, shirt) {
+  const top = me ? '#f0a51e' : ['#d8513c', '#3f8fd0', '#6d9a5b'][shirt], jeans = leg(me), skin = '#c98f68', b = kind === 'bicycle', sc = kind === 'scooter', hip = V(0, b ? .98 : sc ? .82 : .84, b ? -.24 : sc ? -.34 : -.3), neck = V(0, b ? 1.46 : sc ? 1.36 : 1.32, sc ? -.24 : .06), g = [];
   g.push(...limb(hip, neck, .15, top), ball(.125, .14, .13, 0, neck.y + .2, neck.z + .07, skin)); if (kind !== 'bicycle') g.push(ball(.155, .165, .175, 0, neck.y + .23, neck.z + .06, me ? '#f4f1ea' : '#22262c'), ball(.128, .06, .07, 0, neck.y + .23, neck.z + .18, '#0e1116')); else g.push(ball(.145, .09, .17, 0, neck.y + .3, neck.z + .05, me ? '#1d1613' : '#f0f0ea'));
   if (b) { for (const s of [-1, 1]) g.push(ball(.022, .017, .01, s * .045, neck.y + .21, neck.z + .183, '#fbfaf6'), ball(.011, .015, .008, s * .044, neck.y + .209, neck.z + .192, '#2a1c14')); g.push(ball(.015, .024, .02, 0, neck.y + .18, neck.z + .195, '#b98260'), ball(.028, .006, .009, 0, neck.y + .125, neck.z + .175, '#9a5a4c')); }
-  for (const s of [-1, 1]) { const sh = V(s * .19, neck.y - .04, neck.z), el = V(s * .27, neck.y - .28, neck.z + .2), ha = V(s * (b ? .24 : .3), b ? 1.05 : .98, b ? .4 : sc ? .36 : .42), h = V(s * .1, hip.y, hip.z), k = V(s * .15, b ? .72 + s * .08 : .72, b ? .1 : .1), f = V(s * .13, b ? .32 + s * .12 : sc ? .32 : .34, b ? .02 : sc ? .14 : -.12); g.push(...limb(sh, el, .055, top), ...limb(el, ha, .045, skin)); if (!b) g.push(...limb(h, k, .085, jeans), ...limb(k, f, .065, jeans), box(.1, .08, .25, f.x, f.y - .05, f.z + .05, '#f2f2ee')); } return merge(g);
+  for (const s of [-1, 1]) { const sh = V(s * .19, neck.y - .04, neck.z), el = V(s * .27, neck.y - .28, neck.z + .2), ha = V(s * (b ? .24 : .3), b ? 1.05 : .98, b ? .4 : sc ? .36 : .42), h = V(s * .1, hip.y, hip.z), k = V(s * .15, b ? .72 + s * .08 : .72, b ? .1 : .1), f = V(s * .13, b ? .32 + s * .12 : sc ? .32 : .34, b ? .02 : sc ? .14 : -.12); g.push(...limb(sh, el, .055, top), ...limb(el, ha, .045, skin)); if (!b) g.push(...limb(h, k, .085, jeans), ...limb(k, f, .065, jeans), box(.1, .08, .25, f.x, f.y - .05, f.z + .05, '#f2f2ee')); } return weld(merge(g));
 }
 
 /* ---------- whole vehicles ---------- */
@@ -197,10 +212,11 @@ function build(type, lo) {
   }
   const out = { t, panels: lo ? model(type).panels : panels(type, t), fork: m.fork, sign: m.sign, art: m.art }, spots = t.bike ? [[0, 1], [0, 0]] : [[1, 1], [-1, 1], [1, 0], [-1, 0]];
   out.wheel = wheel(t.r, t.bike ? type === 'scooter' ? .1 : .1 : t.twin ? .3 : .25, t.bike ? type === 'bicycle' ? type : 'moto' : null, lo, t.whitewall); out.hubs = spots.map(([sx, f]) => [sx * (w - (t.twin ? .19 : .13 - (t.wide || 0) * .6)), t.r, t.wb[f]]);
-  if (t.bike) for (const k of ['paint', 'glass', 'trim', 'head', 'tail', 'extra']) if (m[k].length) out[k] = merge(m[k]);
+  if (t.bike) for (const k of ['paint', 'glass', 'trim', 'head', 'tail', 'extra']) if (m[k].length) out[k] = weld(merge(m[k]));
   // For batches: bodywork, everything else in one piece, and the lamps
-  const stat = lo || t.bike ? out.hubs.map(([x, y, z]) => put(out.wheel.clone().translate(x, y, z), 'rough', .6)) : [], rest = [...m.glass.map(g => put(tint(g, GLASS), 'rough', .27)), ...m.trim.map(g => put(g, 'rough', .5)), ...m.extra.map(g => put(g, 'rough', .42)), ...(t.bike && m.fork ? [put(m.fork.clone(), 'rough', .5)] : []), ...(type === 'bicycle' ? [put(pedalParts().crank.clone().translate(0, PEDAL.y, PEDAL.z), 'rough', .5)] : []), ...stat];
-  out.body = t.bike ? out.paint : merge(m.paint); out.rest = merge(rest); out.lamp = merge([...m.head.map(g => put(g, 'part', 0)), ...m.tail.map(g => put(g, 'part', 1))]); return cache[key] = out;
+  const stat = lo || t.bike ? out.hubs.map(([x, y, z]) => put(out.wheel.clone().translate(x, y, z), 'rough', .6)) : [], solid = [...m.trim.map(g => put(g, 'rough', .5)), ...m.extra.map(g => put(g, 'rough', .42)), ...(t.bike && m.fork ? [put(m.fork.clone(), 'rough', .5)] : []), ...(type === 'bicycle' ? [put(pedalParts().crank.clone().translate(0, PEDAL.y, PEDAL.z), 'rough', .5)] : []), ...stat];
+  const rest = [...solid.map(g => g.setAttribute('pane', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)))]; if (m.glass.length) { const hood = t.deck && curve(t.deck), g = mapPanes(merge(m.glass.map(g => put(tint(g, GLASS), 'rough', .27))), (y, z) => !hood || y > hood(z) + .035, lo && model(type).box); out.box = g.box; rest.unshift(g); }
+  out.body = t.bike ? out.paint : weld(merge(m.paint)); out.rest = weld(merge(rest)); out.lamp = weld(merge([...m.head.map(g => put(g, 'part', 0)), ...m.tail.map(g => put(g, 'part', 1))])); out.wheel = weld(out.wheel); return cache[key] = out;
 }
 let arts; export const truckArt = () => arts ||= [sideArt([['SHIP IT', 250, 210], ['Same-day deploys', 360, 74]], '#f2ecdc', '#c8402f'), sideArt([['DOCKER & SONS', 230, 122], ['Moving containers since layer 1', 340, 60]], '#f2ecdc', '#1f63a8'), sideArt([['BYTE SIZED', 230, 150], ['Frozen snacks. Never thaws in prod.', 340, 56]], '#f2ecdc', '#2f8f5a')];
 const logos = {}; export const vanArt = t => logos[t.name] ||= sideArt([[t.logo[0], 250, 118], [t.logo[1], 345, 54]], t.paint || '#f4efe2', '#2a3340');

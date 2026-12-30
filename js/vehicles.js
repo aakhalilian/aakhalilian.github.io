@@ -4,6 +4,7 @@ import { trackX } from './nature.js';
 import { groundHeight, nodeX, nodeZ, COLS, ROWS, EDGE, onPier } from './world.js';
 import { surface } from './sky.js';
 import { TYPES, paintFor, model, rider, truckArt, vanArt, busSign, pedalParts, PEDAL } from './models.js';
+import { glassTexture, breakGlass, GLASS_V, GLASS_M, GLASS_F } from './glass.js';
 import { CLASSES, CLASS_OF, NITRO, DAMAGE } from './tuning.js';
 
 for (const k in TYPES) Object.assign(TYPES[k], { cls: CLASS_OF[k], p: CLASSES[CLASS_OF[k]], nitro: NITRO.cars.includes(k) });
@@ -18,7 +19,7 @@ export function materials() {
   shared.head = new THREE.MeshBasicMaterial({ color: '#fff4d6' });
   return shared;
 }
-// Damage. Each car carries up to three dents: x, z on the car, strength (with the height of its windows packed in), and the direction the blow came from.
+// Damage. Each car carries up to three dents: x, z on the car, strength, and the direction the blow came from.
 const DENT_V = `
 attribute vec4 hitA, hitB, hitC; flat varying vec4 vHA, vHB, vHC; varying vec3 vDP, vDN;
 vec3 dent(vec3 p, vec4 h){ float s=fract(h.z), f=s*smoothstep(1.3+s*.5,.1,length((p.xz-h.xy)*(abs(cos(h.w))>.7?vec2(.55,1.):vec2(1.,.7)))); if(f<=0.) return vec3(0.); float n=sin(p.x*11.+h.x*7.)*sin(p.y*13.)*sin(p.z*9.+h.y*5.); return vec3(-sin(h.w)*f*(.4+n*.2), -f*.07+n*f*.1, -cos(h.w)*f*(.4+n*.2)); }`;
@@ -28,13 +29,7 @@ flat varying vec4 vHA, vHB, vHC; varying vec3 vDP, vDN;
 float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float wob(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y); }
 float hurt(vec4 h){ return fract(h.z)*smoothstep(1.5,.15,length(vDP.xz-h.xy)); }
-float edges(vec2 p){ vec2 i=floor(p), f=fract(p); float a=9., b=9.; for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 g=vec2(x,y), q=i+g; float d=length(g+vec2(h21(q),h21(q+7.3))-f); if(d<a){ b=a; a=d; } else if(d<b) b=d; } return b-a; }
-float web(vec2 d, float s, float seed, float px){ // a star of cracks with broken rings
-  float r=length(d), a=atan(d.y,d.x)/6.2832+.5, n=9.+floor(s*12.), k=a*n+(.07*sin(r*19.+seed)+.05*sin(r*47.+seed*3.))+seed, id=mod(floor(k+.5),n), reach=.12+s*1.25, w=.0014+s*.0016+px*.8;
-  float ray=smoothstep(w,w*.3,abs(fract(k+.5)-.5)/n*6.2832*r)*step(r,reach*(.45+.6*h21(vec2(id,seed)))), q=r*(11.-s*3.)+.16*abs(fract(k)-.5)*2.+.25*h21(vec2(floor(k),seed));
-  float ring=smoothstep(w,w*.3,abs(fract(q)-.5)/(11.-s*3.))*step(h21(vec2(floor(q),floor(k)+seed)),.5)*step(r,reach*.62); return max(max(ray*(.95-.45*r/reach),ring*.7),smoothstep(.02+.1*s,.0,r)*.7)+.1*step(r,reach*.7)*h21(vec2(floor(q),floor(k)*3.+seed))*s; }
-float pane(vec4 h, float px){ float s=fract(h.z); if(s<.1) return 0.; bool side=abs(vDN.x)>.72; if(!side&&abs(vDN.z)<.2) return 0.; vec2 face=side?vec2(sign(vDN.x),0.):vec2(0.,sign(vDN.z)); float k=s*(.5+.5*max(0.,dot(face,vec2(sin(h.w),cos(h.w))))); if(k<.1) return 0.;
-  float y=floor(h.z)*.1; vec2 c=side?vec2(clamp(h.y*.4,-.8,.6),y):vec2(clamp(h.x*.7,-.5,.5),y+.03); return web((side?vDP.zy:vDP.xy)-c,k,floor(h.x*17.+h.y*5.),px); }`;
+float edges(vec2 p){ vec2 i=floor(p), f=fract(p); float a=9., b=9.; for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 g=vec2(x,y), q=i+g; float d=length(g+vec2(h21(q),h21(q+7.3))-f); if(d<a){ b=a; a=d; } else if(d<b) b=d; } return b-a; }`;
 // Bare metal, creases and scratches on the paint
 const DENT_PAINT = `
 vec2 dq=abs(vDN.y)>.7?vDP.xz:abs(vDN.x)>.6?vDP.zy:vDP.xy; float dpx=length(fwidth(dq)); float dh=vHA.z>0.?min(1.,hurt(vHA)+hurt(vHB)+hurt(vHC)):0.;
@@ -74,11 +69,11 @@ export class Vehicle {
   // A blow at x, z in the world. k: how hard, 0 to 1. Blows close together make one deeper dent.
   dent(x, z, k) {
     const t = this.t; if (t.bike || k < .03) return; const s = Math.sin(this.h), c = Math.cos(this.h), dx = x - this.x, dz = z - this.z, L = t.L / 2, W = t.W / 2, lx = THREE.MathUtils.clamp(dx * c - dz * s, -W, W), lz = THREE.MathUtils.clamp(dx * s + dz * c, -L, L), end = Math.abs(lz) / L > Math.abs(lx) / W, a = end ? Math.atan2(lx * .3, Math.sign(lz) * W) : Math.atan2(Math.sign(lx) * W, lz * .12);
-    const D = this.dents ||= [], near = D.find(d => Math.hypot(d.x - lx, d.z - lz) < .8); if (near) { near.k = Math.min(.98, Math.hypot(near.k, k)); near.a = a; return; }
-    if (D.length === 3) { D.sort((p, q) => q.k - p.k); if (D[2].k > k) return; D.pop(); } D.push({ x: lx, z: lz, k: Math.min(.98, k), a, y: Math.round((t.belt + t.roof) * 5) || 12 });
+    this.glass = breakGlass(this.glass, lx / W, lz / L, a, k); const D = this.dents ||= [], near = D.find(d => Math.hypot(d.x - lx, d.z - lz) < .8); if (near) { near.k = Math.min(.98, Math.hypot(near.k, k)); near.a = a; return; }
+    if (D.length === 3) { D.sort((p, q) => q.k - p.k); if (D[2].k > k) return; D.pop(); } D.push({ x: lx, z: lz, k: Math.min(.98, k), a });
   }
   // Wear and tear: ok, worn, severe, failing (the engine is dying) and dead
-  repair() { this.dents = null; this.stun = 0; this.health = 1; this.state = 'ok'; this.fail = 0; this.power = this.pace = this.hold = 1; this.drag = this.pull = 0; }
+  repair() { this.dents = this.glass = null; this.stun = 0; this.health = 1; this.state = 'ok'; this.fail = 0; this.power = this.pace = this.hold = 1; this.drag = this.pull = 0; }
   harm(k) { // k: how hard the blow was, 0 to 1
     if (k < DAMAGE.least || this.state === 'dead') return; this.health = Math.max(0, this.health - DAMAGE.scale * k ** DAMAGE.curve / this.t.p.tough * (this.armour || 1)); const h = this.health;
     if (this.state !== 'failing') this.state = h <= DAMAGE.critical ? 'failing' : h < DAMAGE.severe ? 'severe' : h < DAMAGE.worn ? 'worn' : 'ok'; this.weaken();
@@ -223,7 +218,7 @@ export class Fleet {
   restMat(sore) {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: .2 }); m.customProgramCacheKey = () => 'fleet-rest' + sore;
     m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough; varying float vRough;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough=rough;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough;').replace('#include <roughnessmap_fragment>', sore ? 'float roughnessFactor=max(vRough,dg*.6);' : 'float roughnessFactor=vRough;'); if (!sore) return;
-      s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat dpx=length(fwidth(vDP))*.7, dg=0.; if(vHA.z>0.){ if(vRough<.3){ dg=max(pane(vHA,dpx),max(pane(vHB,dpx),pane(vHC,dpx))); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.92,.95),dg); } else diffuseColor.rgb*=1.-.45*min(1.,hurt(vHA)+hurt(vHB)+hurt(vHC)); }'); dentable(s, true); }; return m;
+      s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat dg=0.; if(vHA.z>0.){ if(vRough<.3){ vec3 bk=broken(fwidth(vPane.xy),normalize(vViewPosition)); dg=max(bk.x,bk.z); diffuseColor.rgb=mix(mix(diffuseColor.rgb,vec3(.012,.018,.022),bk.y*.75),vec3(.8,.9,.94),min(.9,dg)); } else diffuseColor.rgb*=1.-.45*min(1.,hurt(vHA)+hurt(vHB)+hurt(vHC)); }'); dentable(s, true); s.uniforms.uGlass = { value: glassTexture() }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + GLASS_V).replace('#include <begin_vertex>', '#include <begin_vertex>' + GLASS_M); s.fragmentShader = s.fragmentShader.replace(DENT_F, DENT_F + GLASS_F); }; return m;
   }
   lampMat(sore) { // lit.x: tail light strength, lit.y: headlights on
     const m = new THREE.MeshBasicMaterial(); m.customProgramCacheKey = () => 'fleet-lamp' + sore;
@@ -235,25 +230,26 @@ export class Fleet {
   make(geo, mat, cap, cast) { const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.visible = false; m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); return m; }
   batch(type, lo, sore) {
     const k = type + lo + (sore ? 'x' : ''); if (this.b[k]) return this.b[k]; const g = model(type, lo), t = g.t, x = +sore, cap = sore ? 32 : [48, 90, 200][lo], mats = (this[type] ||= [])[x] ||= paintMaterial(t, g.panels, '#fff', sore), hits = sore ? this.dents(cap) : null, own = q => sore ? this.own(q, hits) : q, lampGeo = this.own(g.lamp, hits || []); lampGeo.setAttribute('lit', new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage));
-    const B = this.b[k] = { n: 0, cap, hits, body: this.make(own(g.body), mats, cap, true), rest: this.make(own(g.rest), this.rest[x], cap, !lo), lamp: this.make(lampGeo, this.lamp[x], cap, false), wheel: lo || t.bike ? null : this.make(g.wheel, materials().trim, cap * 4, true) }; B.body.setColorAt(0, new THREE.Color(1, 1, 1)); return B;
+    const glass = sore ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage) : null, restGeo = own(g.rest); if (sore) restGeo.setAttribute('glass', glass);
+    const B = this.b[k] = { n: 0, cap, hits, glass, body: this.make(own(g.body), mats, cap, true), rest: this.make(restGeo, this.rest[x], cap, !lo), lamp: this.make(lampGeo, this.lamp[x], cap, false), wheel: lo || t.bike ? null : this.make(g.wheel, materials().trim, cap * 4, true) }; B.body.setColorAt(0, new THREE.Color(1, 1, 1)); return B;
   }
-  put(type, lo, matrix, color, tail, on, wheels, dents) {
+  put(type, lo, matrix, color, tail, on, wheels, dents, glass) {
     let B = this.batch(type, lo, !!dents); if (dents && B.n >= B.cap) B = this.batch(type, lo, false); if (B.n >= B.cap) return; const n = B.n++; B.body.setMatrixAt(n, matrix); B.rest.setMatrixAt(n, matrix); B.lamp.setMatrixAt(n, matrix); B.body.setColorAt(n, color); B.lamp.geometry.attributes.lit.setXY(n, tail, on);
-    if (B.hits) for (let i = 0; i < 3; i++) { const d = dents[i]; if (d) B.hits[i].setXYZW(n, d.x, d.z, d.y + d.k, d.a); else B.hits[i].setXYZW(n, 0, 0, 0, 0); }
+    if (B.hits) for (let i = 0; i < 3; i++) { const d = dents[i]; if (d) B.hits[i].setXYZW(n, d.x, d.z, d.k, d.a); else B.hits[i].setXYZW(n, 0, 0, 0, 0); } if (B.glass) B.glass.setXYZW(n, ...(glass || [0, 0, 0, 0]));
     if (B.wheel && wheels) wheels.forEach((w, i) => B.wheel.setMatrixAt(n * 4 + i, w.w ? w.w.matrixWorld : w));
   }
   // The dark patch where a car meets the road
   ground(m, t) { if (this.dark >= 420) return; this.m.copy(m).scale(this.size.set(t.W * (t.bike ? 1.1 : 1.36), 1, t.L * 1.14)); this.shade.setMatrixAt(this.dark++, this.m); }
-  draw(vehicles, lot, cam, dir) {
-    for (const k in this.b) this.b[k].n = 0; let beams = 0; this.dark = 0; this.off.value = 1 - Vehicle.lights * .9; const behind = (x, z, d) => d > 32 && (x - cam.x) * dir.x + (z - cam.z) * dir.z < -d * .35, L = Vehicle.lights;
+  draw(vehicles, lot, cam, sight) {
+    for (const k in this.b) this.b[k].n = 0; let beams = 0; this.dark = 0; this.off.value = 1 - Vehicle.lights * .9; const L = Vehicle.lights;
     for (const v of vehicles) {
-      if (v.mode === 'off' || !v.root.visible) continue; const d = Math.hypot(v.x - cam.x, v.z - cam.z, v.y - cam.y); if (d > FAR || behind(v.x, v.z, d)) continue;
+      if (v.mode === 'off' || !v.root.visible) continue; const d = Math.hypot(v.x - cam.x, v.z - cam.z, v.y - cam.y); if (d > FAR || !sight.sees(v.x, v.y + 1, v.z, v.t.L / 2 + (v.beamOn ? 15 : 1.6))) continue; // headlights reach well ahead of the car
       if (v.beamOn && beams < 160) { this.m.copy(v.root.matrixWorld).multiply(Fleet.fwd.makeTranslation(0, 0, v.t.L / 2)); if (v.t.bike) this.m.scale(Fleet.slim); this.beams.setMatrixAt(beams++, this.m); }
-      v.root.updateMatrixWorld(true); if (!v.air && d < 120) this.ground(v.root.matrixWorld, v.t); if (v.t.bike) continue; this.put(v.type, level(d), v.body.matrixWorld, v.color, v.tail, v.mode === 'parked' ? 0 : 1, v.wheels, v.dents);
+      v.root.updateMatrixWorld(true); if (!v.air && d < 120) this.ground(v.root.matrixWorld, v.t); if (v.t.bike) continue; this.put(v.type, level(d), v.body.matrixWorld, v.color, v.tail, v.mode === 'parked' ? 0 : 1, v.wheels, v.dents, v.glass);
     }
-    lot?.each(cam.x, cam.z, 210, s => { if (s.v || s.gone) return; const d = Math.hypot(s.x - cam.x, s.z - cam.z, cam.y); if (d > 210 || behind(s.x, s.z, d)) return; if (d < 120) this.ground(s.m, TYPES[s.type]); this.put(s.type, level(d), s.m, s.color, .4 - L * .3, 0, s.wheels ||= model(s.type).hubs.map(h => new THREE.Matrix4().makeTranslation(...h).premultiply(s.m))); });
+    lot?.each(cam.x, cam.z, 210, s => { if (s.v || s.gone) return; const d = Math.hypot(s.x - cam.x, s.z - cam.z, cam.y); if (d > 210 || !sight.sees(s.x, s.y + 1, s.z, TYPES[s.type].L / 2 + 1.6)) return; if (d < 120) this.ground(s.m, TYPES[s.type]); this.put(s.type, level(d), s.m, s.color, .4 - L * .3, 0, s.wheels ||= model(s.type).hubs.map(h => new THREE.Matrix4().makeTranslation(...h).premultiply(s.m))); });
     const send = (m, n, k = 1) => { m.count = n * k; m.visible = n > 0; if (!n) return; const a = m.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, n * k * 16); a.needsUpdate = true; if (m.instanceColor) { m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, n * 3); m.instanceColor.needsUpdate = true; } };
-    for (const k in this.b) { const B = this.b[k]; if (B.n && B.hits) for (const a of B.hits) { a.clearUpdateRanges(); a.addUpdateRange(0, B.n * 4); a.needsUpdate = true; } send(B.body, B.n); send(B.rest, B.n); send(B.lamp, B.n); if (B.wheel) send(B.wheel, B.n, 4); if (B.n) { const l = B.lamp.geometry.attributes.lit; l.clearUpdateRanges(); l.addUpdateRange(0, B.n * 2); l.needsUpdate = true; } } send(this.beams, beams); send(this.shade, this.dark);
+    for (const k in this.b) { const B = this.b[k]; if (B.n && B.hits) for (const a of [...B.hits, B.glass]) { a.clearUpdateRanges(); a.addUpdateRange(0, B.n * 4); a.needsUpdate = true; } send(B.body, B.n); send(B.rest, B.n); send(B.lamp, B.n); if (B.wheel) send(B.wheel, B.n, 4); if (B.n) { const l = B.lamp.geometry.attributes.lit; l.clearUpdateRanges(); l.addUpdateRange(0, B.n * 2); l.needsUpdate = true; } } send(this.beams, beams); send(this.shade, this.dark);
   }
 }
 Fleet.fwd = new THREE.Matrix4(); Fleet.slim = new THREE.Vector3(.55, 1, 1);
@@ -306,7 +302,7 @@ export class Traffic {
       if (a < 0 || b < 0 || a > COLS || b > ROWS) continue; const s = 15 + Math.random() * 38, [rx, rz] = right(dx, dz), lane = v.t.lane || LANE, x = nodeX(i) + dx * s + rx * lane, z = nodeZ(j) + dz * s + rz * lane;
       if (near && tries < 45) { const ox = x - near.x, oz = z - near.z, d = Math.hypot(ox, oz), ahead = near.look ? (ox * near.look.x + oz * near.look.z) / d : 0; if (d > 235 || d < (ahead > .2 ? 170 : 75)) continue; } else if (near && Math.hypot(x - near.x, z - near.z) < 75) continue; // appear out of sight, but not far away
       if (this.cars.some(o => o !== v && Math.hypot(o.x - x, o.z - z) < 5 + (o.t.L + v.t.L) / 2)) continue; if (near && this.seen(x, z, 330)) continue;
-      Object.assign(v, { x, z, y: 0, h: Math.atan2(dx, dz), vx: 0, vz: 0, vy: 0, yaw: 0, mode: 'lane', v: 6, node: [a, b], dir: [dx, dz], turn: null, wait: 0, air: false, pitch: 0, roll: 0 }); return true;
+      Object.assign(v, { x, z, y: 0, h: Math.atan2(dx, dz), vx: 0, vz: 0, vy: 0, yaw: 0, mode: 'lane', v: 6, node: [a, b], dir: [dx, dz], turn: null, wait: 0, air: false, pitch: 0, roll: 0 }); v.sync(0); return true; // the model moves in the same moment
     }
     if (near) this.park(v); return false;
   }

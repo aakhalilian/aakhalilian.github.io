@@ -54,17 +54,22 @@ const HEAD = `attribute vec4 seed; uniform sampler2D uMap; uniform vec3 uEye; un
   vec4 plot(vec2 s){ vec2 p=mod(s*uSpan-uEye.xz,uSpan)-uSpan*.5+uEye.xz; vec4 m=texture2D(uMap,(p-vec2(${MX}.,${MZ}.))/vec2(${MW * MS}.,${MH * MS}.)); return vec4(p,m.rg); }
   float gh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
   float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}`;
+const TILES = 6, CELL = 8; // the patch of meadow around you is drawn in squares, and only those that grow something and are in view
 export class Meadow {
   constructor(scene, map, U, { blades = 52000, flowers = 9000, span = 104 } = {}) {
-    this.u = { uMap: { value: map }, uEye: { value: new THREE.Vector3() }, uTime: U.uTime, uWind: U.uWind, uSnow: U.uSnow, uSpan: { value: span } }; const r = rng(6);
+    this.u = { uMap: { value: map }, uEye: { value: new THREE.Vector3() }, uTime: U.uTime, uWind: U.uWind, uSnow: U.uSnow, uSpan: { value: span } }; const r = rng(6); this.span = span; this.squares = []; this.chart(map.image.data);
     const make = (geo, n, body, frag, cast) => {
-      const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; geo.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from(geo.attributes.position.array, (_, i) => i % 3 === 1 ? 1 : 0), 3)); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); const a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = r(); g.setAttribute('seed', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
+      const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; geo.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from(geo.attributes.position.array, (_, i) => i % 3 === 1 ? 1 : 0), 3)); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
       const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1 });
       m.onBeforeCompile = s => {
         Object.assign(s.uniforms, this.u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + HEAD).replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', `vec3 transformed=position; vec4 pl=plot(seed.xy); float far=length(pl.xy-uEye.xz)/uSpan*2.; ${body}`);
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying float vUp; uniform float uSnow;').replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;').replace('#include <color_fragment>', frag);
       };
-      m.customProgramCacheKey = () => 'meadow' + frag.length; const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = cast; scene.add(mesh); return mesh;
+      m.customProgramCacheKey = () => 'meadow' + frag.length; const all = new THREE.Group(), each = Math.round(n / TILES / TILES); scene.add(all);
+      for (let i = 0; i < TILES; i++) for (let j = 0; j < TILES; j++) {
+        const q = new THREE.InstancedBufferGeometry(); q.index = g.index; for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); const a = new Float32Array(each * 4); for (let k = 0; k < a.length; k += 4) a.set([(i + r()) / TILES, (j + r()) / TILES, r(), r()], k); q.setAttribute('seed', new THREE.InstancedBufferAttribute(a, 4)); q.instanceCount = each;
+        const mesh = new THREE.Mesh(q, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = cast; all.add(mesh); this.squares.push({ mesh, i, j, each, all });
+      } return all;
     };
     // A tuft: five curved blades
     const p = [], idx = []; for (let b = 0; b < 5; b++) { const a = b * 2.4 + r(), dx = Math.cos(a), dz = Math.sin(a), ox = (r() - .5) * .42, oz = (r() - .5) * .42, h = .62 + r() * .5, k = p.length / 3, w = .026; for (const [t, q] of [[0, 1], [.5, .8], [1, 0]]) { const lean = t * t * .3; for (const s of q ? [-1, 1] : [0]) p.push(ox + dx * lean - dz * w * q * s, h * t, oz + dz * lean + dx * w * q * s); } idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2, k + 2, k + 3, k + 4); }
@@ -82,7 +87,21 @@ export class Meadow {
       transformed*=grow; transformed.xz+=gust*transformed.y*transformed.y*1.6; transformed+=vec3(pl.x,pl.z-.02,pl.y); float k=fract(seed.x*37.+floor(gn(pl.xy*.05)*3.)*.17);
       vTint=k<.44?vec3(.96,.96,.92):k<.62?vec3(1.,.74,.07):k<.76?vec3(.93,.24,.42):k<.86?vec3(.90,.10,.08):vec3(.22,.42,.95);`, 'diffuseColor.rgb=vUp>1.5?vec3(1.,.66,.05):(vUp>=.999?vTint:vec3(.17,.38,.07));', false);
   }
-  update(eye) { this.u.uEye.value.copy(eye); this.grass.visible = this.flowers.visible = this.on !== false; }
+  // Where anything grows, and how high the ground is there, in squares of 16 metres
+  chart(d) {
+    const W = this.cw = Math.ceil(MW / CELL), H = this.ch = Math.ceil(MH / CELL); this.lo = new Float32Array(W * H).fill(1e9); this.hi = new Float32Array(W * H).fill(-1e9);
+    for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) { const k = (j * MW + i) * 4; if (d[k + 1] <= 0) continue; for (const a of [(i - 1) / CELL | 0, (i + 1) / CELL | 0]) for (const b of [(j - 1) / CELL | 0, (j + 1) / CELL | 0]) { const c = Math.min(H - 1, b) * W + Math.min(W - 1, a); this.lo[c] = Math.min(this.lo[c], d[k]); this.hi[c] = Math.max(this.hi[c], d[k]); } }
+  }
+  shows(x0, x1, z0, z1, eye, sight) {
+    const S = CELL * MS, clip = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v))); let lo = 1e9, hi = -1e9; if (Math.hypot(Math.max(x0 - eye.x, 0, eye.x - x1), Math.max(z0 - eye.z, 0, eye.z - z1)) > this.span / 2) return false;
+    for (let a = clip((x0 - MX) / S, this.cw); a <= clip((x1 - MX) / S, this.cw); a++) for (let b = clip((z0 - MZ) / S, this.ch); b <= clip((z1 - MZ) / S, this.ch); b++) { const c = b * this.cw + a; lo = Math.min(lo, this.lo[c]); hi = Math.max(hi, this.hi[c]); }
+    return hi >= lo && sight.sees((x0 + x1) / 2, (lo + hi) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0, hi - lo) / 2 + 2.5, false);
+  }
+  thin(grass, flowers) { for (const q of this.squares) q.mesh.geometry.instanceCount = Math.round(q.each * (q.all === this.grass ? grass : flowers)); }
+  update(eye, sight) {
+    this.u.uEye.value.copy(eye); this.grass.visible = this.flowers.visible = this.on !== false; const S = this.span, w = S / TILES, part = (n, e) => { const a = ((n * w - e) % S + S) % S, o = e - S / 2; return a + w > S ? [[a + o, S + o], [o, a + w - S + o]] : [[a + o, a + w + o]]; }; // a square can lie across the seam, half on each side of you
+    for (const q of this.squares) { const X = part(q.i, eye.x), Z = part(q.j, eye.z); q.mesh.visible = q.mesh.geometry.instanceCount > 0 && X.some(([a, b]) => Z.some(([c, d]) => this.shows(a, b, c, d, eye, sight))); }
+  }
 }
 
 /* ---------- leafy trees ---------- */

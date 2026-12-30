@@ -1,5 +1,5 @@
-// Heads-up display: guide sign, clock, stars, minimap and the full map.
-import { NITRO } from './tuning.js';
+// Heads-up display: guide sign, clock, coins, police stars, minimap and the full map.
+import { NITRO, POLICE } from './tuning.js';
 const $ = id => document.getElementById(id);
 
 export class Hud {
@@ -20,11 +20,11 @@ export class Hud {
         $('g-arrow').style.transform = `rotate(${Math.round(-this.bearing * 8 / Math.PI) * 22.5}deg)`;
       } else this.route = null;
       this.set('clock', g.sky.clock); this.set('weather', g.weatherLabel()); this.set('count', `${P.found} of ${P.total} projects`); this.set('district', g.place());
-      const st = '★'.repeat(P.stars) + '|' + '★'.repeat(5 - P.stars); if (this.last.st !== st) { this.last.st = st; const [a, b] = st.split('|'); $('stars').innerHTML = `${b}<i>${a}</i>`; $('stars').setAttribute('aria-label', `${P.stars} of 5 stars found`); }
+      if (this.last.co !== P.coins) { this.last.co = P.coins; $('coins').innerHTML = Array.from({ length: P.of }, (_, i) => `<i${i < P.coins ? ' class="on"' : ''}></i>`).join(''); $('coins').setAttribute('aria-label', `${P.coins} of ${P.of} coins found`); }
       $('speed').hidden = !c; if (c) { this.set('kmh', String(Math.round(Math.abs(c.forward) * 3.6))); this.set('carname', c.name); }
       const N = c?.t.nitro, W = c && c.health < .995; $('m-nitro').hidden = !N; if (N) { const m = c.burning ? 'active' : c.fail || c.nitro < NITRO.again && !c.burning ? 'empty' : 'ready'; this.meter('m-nitro', c.nitro, m, { active: 'Nitro on', empty: 'Nitro empty', ready: 'Nitro' }[m]); }
       $('m-wear').hidden = !W; if (W) this.meter('m-wear', c.health, { ok: 'ready', worn: 'ready', severe: 'low' }[c.state] || 'empty', 'Integrity'); const b = $('t-boost'); b.hidden = !(N || c?.t.p.pedal); if (!b.hidden) this.set('t-boost', N ? 'Nitro' : 'Sprint');
-      const w = g.police, on = w.wanted, key = on ? `${w.level}${w.unseen > .6}${g.time * 2 & 1}` : ''; if (this.last.want !== key) { this.last.want = key; g.on.wanted(on, on && `SEV ${4 - w.level}`, on && (w.unseen > .6 ? 'Searching for you' : 'In pursuit')); }
+      const w = g.police, on = w.wanted, hid = on && w.unseen > .6, key = on ? `${w.level}${hid}` : ''; if (this.last.want !== key) { this.last.want = key; g.on.wanted(on, w.level, POLICE.cruisers.length, hid); }
       const up = g.walker.seat || g.scope, txt = up ? g.scope ? 'Stop looking' : 'Get up' : g.offer?.label || ''; if (this.last.pr !== txt) { this.last.pr = txt; $('prompt').hidden = !txt; if (txt) { $('prompt').innerHTML = up ? '<kbd>F</kbd>' : '<kbd>E</kbd>'; $('prompt').append(txt); } }
       const H = g.home, lost = !c && (H.state === 'dead' || H.mode === 'off' || Math.hypot(H.x - g.p.x, H.z - g.p.z) > 40), fix = on || g.locked || g.race || g.talk.active || up ? '' : c ? c.state !== 'ok' ? 'Repair' : '' : lost ? 'Bring my car' : ''; $('t-fix').hidden = !fix; if (fix) this.set('t-fix', fix);
       document.body.classList.toggle('foot', !c); this.set('t-swap', c ? 'Get out' : 'Get in'); $('touch').querySelector('[data-hold=hand]').textContent = c ? 'Drift' : 'Jump';
