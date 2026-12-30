@@ -52,6 +52,7 @@ body:not([data-view=title]) #title { display: none; }
 
 .sign { background: var(--green); color: #fff; border-radius: 14px; box-shadow: inset 0 0 0 3px var(--green), inset 0 0 0 6px #fff; }
 .sign[data-kind=place] { background: var(--blue); box-shadow: inset 0 0 0 3px var(--blue), inset 0 0 0 6px #fff; }
+.sign[data-kind=pin] { background: #c5221f; box-shadow: inset 0 0 0 3px #c5221f, inset 0 0 0 6px #fff; }
 .sign[data-kind=race] { background: var(--brown); box-shadow: inset 0 0 0 3px var(--brown), inset 0 0 0 6px #fff; }
 .tab { position: absolute; right: 14px; bottom: calc(100% - 5px); background: inherit; padding: 7px 14px 5px; border-radius: 9px 9px 0 0; font-size: 14px; font-weight: 800; line-height: 1; box-shadow: inset 0 3px 0 #fff, inset 3px 0 0 #fff, inset -3px 0 0 #fff; }
 #guide { position: absolute; top: 38px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 17px 26px 15px 20px; text-shadow: none; min-width: 270px; max-width: min(620px, calc(100vw - 580px)); }
@@ -175,7 +176,7 @@ dialog::backdrop { background: rgba(9, 12, 18, .58); }
 #map-list button { display: flex; gap: 11px; align-items: center; width: 100%; min-height: 44px; padding: 4px 8px 4px 4px; border: 0; border-radius: 8px; background: none; text-align: left; font-weight: 700; }
 #map-list button:hover { background: #fff; } #map-list button[aria-pressed=true] { background: #fff; box-shadow: inset 0 0 0 2px #2f6bff; } .map-side p { color: var(--mute); font-size: 15px; line-height: 1.35; margin-top: -6px; }
 .no { flex: none; width: 31px; height: 31px; padding-top: 2px; border-radius: 7px; background: var(--green); color: #fff; font-weight: 800; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--green), inset 0 0 0 3px #fff; }
-.no[data-kind=race] { background: var(--brown); box-shadow: inset 0 0 0 1.5px var(--brown), inset 0 0 0 3px #fff; } .no[data-kind=place] { background: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue), inset 0 0 0 3px #fff; }
+.no[data-kind=pin] { background: #c5221f; box-shadow: inset 0 0 0 1.5px #c5221f, inset 0 0 0 3px #fff; } .no[data-kind=race] { background: var(--brown); box-shadow: inset 0 0 0 1.5px var(--brown), inset 0 0 0 3px #fff; } .no[data-kind=place] { background: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue), inset 0 0 0 3px #fff; }
 .help { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; background: #fff; border-radius: 16px; padding: 28px; }
 .help dl { margin: 14px 0; } .help dl div { display: grid; grid-template-columns: 190px 1fr; padding: 4px 0; border-top: 1px solid var(--line); align-items: center; }
 .help kbd { background: var(--ink); color: #fff; } .help dt { font-weight: 700; } .help p { margin-bottom: 14px; }

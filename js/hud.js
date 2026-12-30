@@ -5,8 +5,8 @@ import { BigMap, far } from './bigmap.js';
 const $ = id => document.getElementById(id);
 
 export class Hud {
-  constructor(game, pick) {
-    this.g = game; this.atlas = new Atlas(game.world); this.big = new BigMap(game, this.atlas, pick); this.mini = $('mini').getContext('2d'); this.slow = 0; this.last = {};
+  constructor(game, pick, drop) {
+    this.g = game; this.atlas = new Atlas(game.world); this.big = new BigMap(game, this.atlas, pick, drop); this.mini = $('mini').getContext('2d'); this.slow = 0; this.last = {};
   }
   set(id, v) { if (this.last[id] !== v) { this.last[id] = v; $(id).textContent = v; } }
 
@@ -19,7 +19,7 @@ export class Hud {
       this.slow = .09; const goal = this.goal = g.goal(), c = g.p.car, P = g.progress(); $('guide').hidden = !goal;
       if (goal) {
         const r = this.route = g.route(goal), kind = goal.race ? 'race' : goal.kind; if ($('guide').dataset.kind !== kind) $('guide').dataset.kind = kind;
-        this.set('g-tab', goal.race ? `${g.race.street ? 'Street race ' : ''}${g.race.t.toFixed(1)} s` : kind === 'place' ? 'Services' : kind === 'race' ? 'Time trial' : `Exit ${goal.no}`); this.set('g-name', goal.name); this.set('g-dist', (g.race?.street ? g.street.lead ? '1st, ' : '2nd, ' : '') + far(r.length)); this.bearing = r.bearing;
+        this.set('g-tab', goal.race ? `${g.race.street ? 'Street race ' : ''}${g.race.t.toFixed(1)} s` : kind === 'place' ? 'Services' : kind === 'race' ? 'Time trial' : kind === 'pin' ? 'Your pin' : `Exit ${goal.no}`); this.set('g-name', goal.name); this.set('g-dist', (g.race?.street ? g.street.lead ? '1st, ' : '2nd, ' : '') + far(r.length)); this.bearing = r.bearing;
         $('g-arrow').style.transform = `rotate(${Math.round(-this.bearing * 8 / Math.PI) * 22.5}deg)`;
       } else this.route = null;
       this.set('clock', g.sky.clock); this.set('weather', g.weatherLabel()); this.set('count', `${P.found} of ${P.total} projects`); this.set('district', g.place());
@@ -42,10 +42,10 @@ export class Hud {
     const c = this.mini, W = 440, H = 300, g = this.g, p = g.p, A = this.atlas, yaw = g.viewYaw(), z = 2.1 - Math.min(.7, (p.car?.speed || 0) * .018), oy = H * .62, turn = yaw - Math.PI, T = theme(this.night = g.sky.night > (this.night ? .4 : .6)), u = document.body.classList.contains('touch') ? 1.45 : 1, s = Math.sin(turn), k = Math.cos(turn), R = Math.hypot(W / 2, oy) / z, at = (x, y) => { const dx = (x - p.x) * z, dy = (y - p.z) * z; return [W / 2 + dx * k - dy * s, oy + dx * s + dy * k]; };
     c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = T.water; c.fillRect(0, 0, W, H);
     // Rotate so the way you are looking is up
-    c.translate(W / 2, oy); c.rotate(turn); c.scale(z, z); c.translate(-p.x, -p.z); A.near(c, p.x, p.z, R, this.night); if (this.route) A.route(c, this.route.points, 5.5 * u, T);
+    c.translate(W / 2, oy); c.rotate(turn); c.scale(z, z); c.translate(-p.x, -p.z); A.near(c, p.x, p.z, R, this.night); if (this.route) A.route(c, this.route, 5.5 * u, T);
     c.setTransform(1, 0, 0, 1, 0, 0); if (u === 1) A.streets(c, at, turn, z, R, p.x, p.z, T, 19); const in0 = 48 * u;
     const put = (x, y, col, label, clampIt, r = 17) => { let [X, Y] = at(x, y); r *= u; const off = X < in0 - 4 || X > W - in0 + 4 || Y < in0 - 4 || Y > H - in0 + 4; /* the edge belongs to the compass */ if (off && !clampIt) return; if (off) { X = Math.max(in0, Math.min(W - in0, X)); Y = Math.max(in0, Math.min(H - in0, Y)); } this.blip(c, X, Y, off ? r * .85 : r, col, label); };
-    if (g.race && this.goal) { for (let i = g.race.gates.length - 1; i > g.race.n; i--) put(g.race.gates[i].x, g.race.gates[i].z, '#6b4323', i === g.race.gates.length - 1 ? '⚑' : String(i + 1), false, 13); put(this.goal.x, this.goal.z, '#d98a3c', g.race.street && g.race.n < g.race.gates.length - 1 ? String(g.race.n + 1) : '⚑', true); if (g.race.rival) put(g.race.rival.x, g.race.rival.z, '#c0392b', 'R', true, 14); } else for (const m of g.markers) { const done = m.stop && g.found.has(m.stop.slug); put(m.x, m.z, m.signColor, done ? '✓' : m.label, m.stop?.kind === 'project' && !done || m.id === g.target); }
+    if (g.race && this.goal) { for (let i = g.race.gates.length - 1; i > g.race.n; i--) put(g.race.gates[i].x, g.race.gates[i].z, '#6b4323', i === g.race.gates.length - 1 ? '⚑' : String(i + 1), false, 13); put(this.goal.x, this.goal.z, '#d98a3c', g.race.street && g.race.n < g.race.gates.length - 1 ? String(g.race.n + 1) : '⚑', true); if (g.race.rival) put(g.race.rival.x, g.race.rival.z, '#c0392b', 'R', true, 14); } else for (const m of g.markers) { const done = m.stop && g.found.has(m.stop.slug); put(m.x, m.z, m.signColor, done ? '✓' : m.label, m.stop?.kind === 'project' && !done || m.id === g.target); } if (g.target === 'pin' && !g.race) put(g.pin.x, g.pin.z, g.pin.signColor, g.pin.label, true);
     A.compass(c, turn, W, H, W / 2, oy, u, T); for (const v of g.police.units) if (v.mode === 'chase' && v.state !== 'dead') put(v.x, v.z, g.time * 2 & 1 ? '#d8322a' : '#2a5fd8', 'P', g.police.wanted, 14); A.you(c, W / 2, oy, yaw - p.h, 1.5 * u, T);
   }
 }

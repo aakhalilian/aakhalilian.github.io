@@ -14,6 +14,7 @@ import { Walker, Crowd } from './people.js';
 import { Sound } from './audio.js';
 import { glow, shade } from './textures.js';
 import { route, along, nearest, inCity, NET, along2 } from './roads.js';
+import { makePin, reached, wayTo } from './pin.js';
 import { Police } from './police.js';
 import { depth, seaLevel } from './sea.js';
 import { Talk } from './talk.js';
@@ -90,6 +91,7 @@ export class Game {
     };
     let n = 0; this.markers = this.stops.map(s => mk(s.spot.x, s.spot.z, s.kind === 'project' ? String(++n) : s.slug[0].toUpperCase(), { stop: s })); for (const m of this.markers) { const s = m.stop.spot, x = m.x + s.dz * 10, z = m.z - s.dx * 10; for (const q of this.lot.all) if (Math.hypot(q.x - x, q.z - z) < 7) q.gone = true; } /* where fast travel sets you down */ this.markers.push(mk(RACE_START.x, RACE_START.z, '⚑', { race: true })); for (const m of this.markers) m.id = m.race ? 'race' : m.stop.slug;
     this.gate = mk(0, 0, '', {}); this.gate.g.scale.set(2.6, 2.2, 2.6); this.gate.g.visible = false; this.gate.sp.visible = false; this.gate.mat.uniforms.c.value.set('#ffb01f'); this.gate.rm.color.set('#ffb01f');
+    this.flag = mk(0, 0, '', {}); this.flag.g.scale.set(1.5, 2.4, 1.5); this.flag.g.visible = this.flag.sp.visible = false; this.flag.mat.uniforms.c.value.set('#ff5a4d'); this.flag.rm.color.set('#ff5a4d'); // where your own pin is
 // A thick gold coin with a raised rim, and < > on both sides
     const bits = [new THREE.CylinderGeometry(.82, .82, .15, 40).rotateX(Math.PI / 2), new THREE.TorusGeometry(.82, .1, 10, 40)], marks = []; for (const q of [-1, 1]) for (const r of [-1, 1]) marks.push(new THREE.BoxGeometry(.13, .46, .24).rotateZ(q * r * .62).translate(q * .36, r * .165, 0)); const sg = THREE.mergeGeometries(bits), mg = THREE.mergeGeometries(marks), mm = new THREE.MeshStandardMaterial({ color: '#7a4300', roughness: .6 }), sm = new THREE.MeshStandardMaterial({ color: '#ffc93c', emissive: '#ff9d00', emissiveIntensity: .75, metalness: .5, roughness: .3 });
     this.hoard = COINS.map(p => { const d = p.garage && this.world.garages.find(g => g.home === p.garage), x = d ? d.x - Math.sin(d.a) * 3.2 : p.x, z = d ? d.z - Math.cos(d.a) * 3.2 : p.z; return { ...p, x, z, y: p.y ?? groundHeight(x, z) + (d ? 2.3 : 1.45), reach: p.reach || 3.4 }; });
@@ -282,7 +284,7 @@ export class Game {
     const w0 = this.walker.seat; for (const m of this.markers) {
       const d = Math.hypot(m.x - p.x, m.z - p.z); m.g.visible = !(m.race && this.race); m.sp.visible = d > 15; if (d < 3.6 && p.y < 2 && !this.race && !this.talk.active) { this.near = m; const slow = p.car ? p.car.speed < 1 : this.walker.v < .5; m.dwell = slow ? (m.dwell || 0) + dt : 0; if (m.stop && !m.dismissed && m.dwell > .45 && !w0) this.open(m); } else if (d > 6) { m.dismissed = false; m.dwell = 0; }
     }
-    this.talk.update(dt);
+    this.flag.g.visible = this.target === 'pin' && !this.race; this.talk.update(dt);
     this.hoard.forEach((s, i) => { const m = this.coinMeshes[i]; if (this.coins.has(i)) return; m.rotation.y += dt * 2; if (s.lift) s.y = COINS[i].y + Math.max(0, this.world.bridge.a - .3) * s.lift; m.position.y = s.y + Math.sin(this.time * 2 + i) * .15; if (Math.hypot(s.x - p.x, (s.y - p.y - .8) * .8, s.z - p.z) < s.reach) { this.coins.add(i); m.visible = false; this.sound.chime(); if (this.coins.size === COINS.length) this.reward(true); this.persist(); if (this.coins.size < COINS.length) this.on.banner('Coin found', `${this.coins.size} of ${COINS.length}. Unlike most coins, this one keeps its value.`); } });
     this.street.update(dt); if (this.race?.street && p.car?.state === 'dead') this.street.finish(false, 'Your car crashed for good'); else if (this.race?.street && this.race.rival.state === 'dead') this.street.finish(true, 'They broke down');
     if (this.race && !(this.race.wait > 0)) { const R = this.race, G = R.gates[R.n]; R.t += dt; if (Math.hypot(G.x - p.x, G.z - p.z) < (R.street ? 11 : 8.5)) { R.n++; if (R.n < R.gates.length || !R.street) this.sound.chime(R.n < R.gates.length); if (R.n >= R.gates.length) { if (R.street) return this.street.finish(true); const t = R.t, rec = !this.best || t < this.best; if (rec) this.best = t; this.persist(); this.race = null; this.gate.g.visible = false; this.on.banner(rec ? 'New best time' : 'Hotfix deployed', `${t.toFixed(1)} s${rec ? '' : ` (best ${this.best.toFixed(1)} s)`}`); } else this.setGate(); } }
@@ -293,13 +295,14 @@ export class Game {
   // Next place to head for, and a driving route to it.
   goal() {
     if (this.race) return { ...this.race.gates[this.race.n], name: `${this.race.street ? 'Checkpoint' : 'Gate'} ${this.race.n + 1} of ${this.race.gates.length}`, race: true }; let m = this.aimed();
-    if (m && this.target && Math.hypot(m.x - this.p.x, m.z - this.p.z) < 5) { this.target = null; m = null; } if (!m) m = this.markers.filter(q => q.stop?.kind === 'project' && !this.found.has(q.stop.slug)).sort((a, b) => Math.hypot(a.x - this.p.x, a.z - this.p.z) - Math.hypot(b.x - this.p.x, b.z - this.p.z))[0]; return m && this.goalOf(m);
+    if (m && (m.pin ? reached(m, this.p.x, this.p.z) : Math.hypot(m.x - this.p.x, m.z - this.p.z) < 5)) { this.target = null; if (m.pin) { this.sound.chime(); this.on.toast(`You made it: ${m.name}`); } m = null; } if (!m) m = this.markers.filter(q => q.stop?.kind === 'project' && !this.found.has(q.stop.slug)).sort((a, b) => Math.hypot(a.x - this.p.x, a.z - this.p.z) - Math.hypot(b.x - this.p.x, b.z - this.p.z))[0]; return m && this.goalOf(m);
   }
-  aimed() { return this.target ? this.markers.find(q => q.id === this.target) : undefined; } // the one picked on the map, if any
-  goalOf(m) { const s = m.stop; return { id: m.id, x: m.x, z: m.z, name: s ? s.name : 'Hotfix Run', no: m.label, kind: s ? s.kind : 'race', spot: s ? s.spot : RACE_START }; }
+  dropPin(x, z, name) { this.pin = makePin(x, z, name); this.target = 'pin'; const [a, b] = this.pin.at; this.flag.g.position.set(a, groundHeight(a, b), b); }
+  aimed() { if (this.target === 'pin') return this.pin; return this.target ? this.markers.find(q => q.id === this.target) : undefined; } // the one picked on the map, if any
+  goalOf(m) { const s = m.stop; return { id: m.id, x: m.x, z: m.z, name: s ? s.name : m.pin ? m.name : 'Hotfix Run', no: m.label, kind: s ? s.kind : m.pin ? 'pin' : 'race', spot: s ? s.spot : RACE_START, pin: m.pin && m }; }
   route(goal) {
-    const { x, z } = this.p, { points, length } = route(x, z, goal), dir = along(points, 26); if (this.race) for (const g of this.race.gates.slice(this.race.n + 1, this.race.n + 3)) points.push([g.x, g.z]);
-    return { points, length, bearing: dir ? wrap(Math.atan2(dir[0] - x, dir[1] - z) - this.viewYaw()) : 0 };
+    const { x, z } = this.p, { points, length } = goal.pin ? wayTo(goal.pin, x, z) : route(x, z, goal), dir = along(points, 26); if (this.race) for (const g of this.race.gates.slice(this.race.n + 1, this.race.n + 3)) points.push([g.x, g.z]);
+    return { points, length, pin: !!goal.pin, bearing: dir ? wrap(Math.atan2(dir[0] - x, dir[1] - z) - this.viewYaw()) : 0 };
   }
   viewYaw() { return Math.atan2(this.camAt.x - this.camPos.x, this.camAt.z - this.camPos.z); }
 

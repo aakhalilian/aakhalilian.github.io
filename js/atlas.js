@@ -35,7 +35,7 @@ export class Atlas {
     EDGES.forEach(e => { const p = MAIN.has(e.name) ? P.main : e.w < 5 ? P.lane : P.road; for (let i = 0; i < e.n; i++) p[i ? 'lineTo' : 'moveTo'](e.x[i], e.z[i]); if (e.b.end) { p.moveTo(e.b.x + e.b.end * .5, e.b.z); p.arc(e.b.x, e.b.z, e.b.end * .5, 0, 7); } let k = 1; for (let i = 1; i < e.n - 1; i++) if (Math.abs(e.s[i] - e.L / 2) < Math.abs(e.s[k] - e.L / 2)) k = i; this.names.push({ t: e.name, x: e.x[k], z: e.z[k], a: Math.atan2(e.tz[k], e.tx[k]), L: e.L, odd: 0 }); });
     // Buildings go into squares, so a small piece of map only draws its own
     this.blocks = new Map(); for (const f of world.footprints) { const k = `${Math.floor(f[0] / 160)},${Math.floor(f[1] / 160)}`; if (!this.blocks.has(k)) this.blocks.set(k, new Path2D()); turned(this.blocks.get(k), f); }
-    this.tiles = new Map();
+    this.tiles = new Map(); this.spots = [];
   }
   // Everything without letters. The canvas is already set to metres, px is how many of its pixels a metre gets, and u how many make one on the screen
   ground(c, px, T, u, x0, z0, x1, z1) {
@@ -53,7 +53,11 @@ export class Atlas {
     const S = 160, m = 1 / 3, need = r => { const l = []; for (let i = Math.floor((x - r) / S); i <= Math.floor((x + r) / S); i++) for (let j = Math.floor((z - r) / S); j <= Math.floor((z + r) / S); j++) if (Math.hypot(Math.max(i * S - x, 0, x - i * S - S), Math.max(j * S - z, 0, z - j * S - S)) < r) l.push([i, j]); return l; }; for (const [i, j] of need(R)) c.drawImage(this.tile(i, j, night), i * S - m, j * S - m, S + 2 * m, S + 2 * m);
     const next = need(R + 45).find(([i, j]) => !this.tiles.has(`${i},${j},${night}`)); if (next) this.tile(...next, night);
   }
-  route(c, pts, w, T) { if (!pts?.length) return; c.lineJoin = c.lineCap = 'round'; for (const [col, k] of [[T.casing, 1.5], [T.route, 1]]) { c.beginPath(); pts.forEach(([x, z], i) => c[i ? 'lineTo' : 'moveTo'](x, z)); c.strokeStyle = col; c.lineWidth = w * k; c.stroke(); } }
+// The way there. The last bit to a pin of your own can be away from any street, and that is dotted
+  route(c, way, w, T) {
+    const pts = way?.points; if (!pts?.length) return; const n = pts.length, walk = way.pin && n > 1 && Math.hypot(pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]) > 14, road = walk ? pts.slice(0, -1) : pts, draw = P => { c.beginPath(); P.forEach(([x, z], i) => c[i ? 'lineTo' : 'moveTo'](x, z)); c.stroke(); }; c.lineJoin = c.lineCap = 'round';
+    for (const [col, k] of [[T.casing, 1.5], [T.route, 1]]) { c.strokeStyle = col; c.lineWidth = w * k; if (road.length > 1) draw(road); if (walk) { c.setLineDash([.01, w * 1.9]); draw(pts.slice(-2)); c.setLineDash([]); } }
+  }
   words(c, t, x, y, col, halo, w = 4) { c.lineJoin = 'round'; c.strokeStyle = halo; c.lineWidth = w; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); }
   // Street names on the small map, always the same ones, so they do not jump about
   streets(c, at, turn, z, R, x, y, T, size) {
@@ -61,11 +65,12 @@ export class Atlas {
   }
   // The names on the big map. The important ones first; whatever would touch another name stays away. All sizes in screen pixels
   labels(c, at, s, W, H, T, taken) {
+    this.spots = []; // the landmarks that are showing, to tap on
     const free = (x, y, w, h) => { if (x + w < 0 || x > W || y + h < 0 || y > H) return false; for (const b of taken) if (x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]) return false; taken.push([x, y, w, h]); return true; }; c.textBaseline = 'middle';
     c.textAlign = 'center'; const big = Math.min(17, 11 + s * 5); for (const [t, x, z] of AREAS) if (s < 2.4) { c.font = `800 ${big}px ${FONT}`; const [X, Y] = at(x, z), w = c.measureText(t).width; const o = [[0, 0], [0, 20], [0, -20], [80, 0], [-80, 0], [80, 20], [-80, 20]].map(q => q.map(v => v * Math.max(s, .7) * 1.4)).find(q => free(X + q[0] - w / 2 - 4, Y + q[1] - big * .7, w + 8, big * 1.4)); if (o) this.words(c, t, X + o[0], Y + o[1], T.area, T.halo); }
     if (s > .3) { const [t, x, z] = HILL_SIGN, [X, Y] = at(x, z); c.font = `900 ${big}px ${FONT}`; c.letterSpacing = '3px'; const w = c.measureText(t).width; if (free(X - w / 2, Y - big * .7, w, big * 1.4)) this.words(c, t, X, Y, T.nature, T.halo); c.letterSpacing = '0px'; }
     for (const [t, x, z, a] of WATERS) if (s > .3) { c.font = `italic 700 ${big - 1}px ${FONT}`; const [X, Y] = at(x, z), w = c.measureText(t).width + 8, h = big * 1.4; if (free(X - (a ? h : w) / 2, Y - (a ? w : h) / 2, a ? h : w, a ? w : h)) { c.save(); c.translate(X, Y); c.rotate(a); c.fillStyle = t === 'Null Beach' ? T.area : T.sea; c.fillText(t, 0, 1); c.restore(); } }
-    if (s > .32) for (const [t, x, z, kind] of SIGHTS) { const [X, Y] = at(x, z), col = kind === 'tree' ? T.nature : T.sight; c.font = `700 12.5px ${FONT}`; c.textAlign = 'left'; const w = c.measureText(t).width; if (!free(X - 9, Y - 9, 18, 18)) continue; this.badge(c, X, Y, col, kind, T); const x0 = [X + 12, X - 12 - w].find(q => free(q - 1, Y - 8, w + 4, 16)); if (x0 !== undefined) this.words(c, t, x0, Y + 1, col, T.halo, 3.5); }
+    if (s > .32) for (const [t, x, z, kind] of SIGHTS) { const [X, Y] = at(x, z), col = kind === 'tree' ? T.nature : T.sight; c.font = `700 12.5px ${FONT}`; c.textAlign = 'left'; const w = c.measureText(t).width; if (!free(X - 9, Y - 9, 18, 18)) continue; const hit = { sight: t, wx: x, wz: z, x: X - 9, y: Y - 9, w: 18, h: 18, px: X, py: Y }; this.spots.push(hit); this.badge(c, X, Y, col, kind, T); const x0 = [X + 12, X - 12 - w].find(q => free(q - 1, Y - 8, w + 4, 16)); if (x0 !== undefined) { this.words(c, t, x0, Y + 1, col, T.halo, 3.5); hit.x = Math.min(hit.x, x0); hit.w = w + 21; } }
     if (s > .5) { c.textAlign = 'center'; const seen = []; for (const n of this.names) { const f = Math.min(14, 9 + s * 2.2); c.font = `700 ${f}px ${FONT}`; const w = (n.w2 ||= c.measureText(n.t).width / f) * f; if (w > n.L * s * .92) continue; const [X, Y] = at(n.x, n.z); if (seen.some(q => q[0] === n.t && Math.hypot(q[1] - X, q[2] - Y) < 260)) continue; const a = wrapUp(n.a), bw = Math.abs(Math.cos(a)) * w + Math.abs(Math.sin(a)) * f, bh = Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * f; if (!free(X - bw / 2 - 1, Y - bh / 2 - 1, bw + 2, bh + 2)) continue; seen.push([n.t, X, Y]); c.save(); c.translate(X, Y); c.rotate(a); this.words(c, n.t, 0, 1, T.name, T.halo, 3); c.restore(); } }
   }
   badge(c, x, y, col, kind, T) {
