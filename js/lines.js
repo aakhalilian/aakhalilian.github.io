@@ -76,9 +76,10 @@ export const WAY = {
   sunny: ['Oh, go and see {place}! It\'s {where}.', '{place}, for sure. It\'s {where}, you can\'t miss the sign.'], grumpy: ['{place}. It\'s {where}. Follow the big green sign like everyone else.', 'If you must: {place}, {where}. Tell them nobody sent you.'],
   dry: ['{place} is {where}. I hear it has walls and everything.', 'There is {place}, {where}. Five out of five, would exit again.'], dreamy: ['{place}... {where}. Take the slow way, the light is better.', 'Follow the glow to {place}. It\'s {where}.'], wise: ['You will want {place}. It\'s {where}. Take your time over it, someone did.', '{place} is {where}. Good work is worth the drive.'],
 };
-export const HINT = ['They say one hangs in the air off the beach ramp. You would need some speed.', 'Walk to the very end of the Deprecated Pier. Trust me.', 'Look for the fountain in Fork Park. Get your feet wet.', 'There is a ramp at the docks in Port 8080. One is floating past the end of it.', 'Follow the dirt track up The Greenfield, all the way to the windmill.'];
+export const HINT = ['They say one hangs in the air off the beach ramp. You would need some speed.', 'Walk to the very end of the Deprecated Pier. Trust me.', 'Look for the fountain in Fork Park. Get your feet wet.', 'There is a ramp at the docks in Port 8080. One is floating past the end of it.', 'Follow the dirt track up The Greenfield, all the way to the windmill.',
+  'When Breakpoint Bridge opens for a boat, most people wait. The ones who jump see something shiny halfway.', 'Drive out to Heartbeat Lighthouse and walk round to the side that faces the sea. Mind the cliff.', 'Upstream Harbor, Dock 2. Leave the car and walk to the very end, past all the boats.', 'Everybody at Shell Script Plaza looks up at the crab. Hardly anybody looks underneath.', 'At /home/admin, up at the top of Root Access Estates, the garage opens for anyone. The car is not the only thing in there.'];
 export const ALL_DONE = ['You have been everywhere already! Then the pier at sunset, just for yourself.', 'Nothing left on the map for you. Try the Hotfix Run, against the clock.'];
-export const NO_COINS = ['You have all five! That explains the gold paint.'];
+export const NO_COINS = ['You have all ten! That explains the gold paint.'];
 
 /* ---------- typed questions ---------- */
 // Things people know for certain. The first match wins, so nobody makes up a direction or a rule.

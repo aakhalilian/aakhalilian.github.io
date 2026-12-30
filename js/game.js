@@ -34,7 +34,13 @@ const COINS = [
   { x: -36, y: 2.1, z: 72 }, // the fountain in the park
   { x: 322, y: 4.8, z: 84 }, // off the dock ramp
   { x: trackX(-428), y: hillHeight(trackX(-428), -428) + 1.4, z: -428 }, // up the track, by the windmill
-];
+  { x: -394, y: 11, z: -252, lift: 18 }, // over the middle of Breakpoint Bridge, for those who don't wait for it to close. It rises as the bridge opens, like the cars that jump
+  { x: -923, z: -584 }, // between Heartbeat Lighthouse and the cliff
+  { x: -949.4, z: -34 }, // the far end of Dock 2
+  { x: 321, z: -231 }, // underneath the crab
+  { garage: '/home/admin', reach: 2.5 }, // on top of the car in a closed garage. Not to be had through the wall
+]; // New ones go at the end: a saved game remembers them by number. Without a height they float over the ground
+const GOLD = 5; // how many there used to be. Whoever found them all back then keeps the golden car
 const RACE_START = { x: 180, z: 245.8 };
 const RACE = [[6, 7], [4, 7], [2, 7], [1, 7], [1, 5], [1, 3], [3, 3], [4, 3], [4, 1], [6, 1], [7, 1], [7, 3], [7, 4], [6, 4], [6, 6], [6, 7]].map(([i, j]) => ({ x: nodeX(i), z: nodeZ(j) }));
 
@@ -56,7 +62,7 @@ export class Game {
     this.home = this.car; this.police = new Police(this, touch); this.talk = new Talk(this, document.getElementById('talk')); this.talk.on = () => canvas.focus(); this.crowd.onScare = () => this.police.minor(); this.traffic.seen = this.crowd.seen = (x, z, far) => this.inView(x, z, far); this.street = new Street(this); this.things = new Things(this); for (const c of this.world.camps) for (const s of c.spots) if (s.lounger) s.thing = this.things.list.find(t => t.kind === 'lounger' && Math.hypot(t.x - s.x, t.z - s.z) < .3); this.beach = this.crowd.beach = new Beach(this, lite); this.corner = this.crowd.corner = new Corner(this, lite); this.played = 0; this.vehicles = [this.car, ...this.parked, ...this.traffic.cars, ...this.police.units];
     await breathe(); this.p = { car: this.car, x: 2.6, y: 0, z: 222, h: Math.PI }; this.look = { yaw: 0, pitch: 0, idle: 9 }; this.camMode = 0; this.shake = 0; this.kick = new V3(); this.lean = new V3(); this.cracks = new Cracks(calm); this.blend = 0;
     this.camPos = new V3(); this.camAt = new V3(); this.makeLights(); this.makeMarkers(); this.makeFx();
-    this.found = new Set(save.found); this.coins = new Set(save.coins); this.best = save.best || 0; this.markers.forEach(m => this.paintMarker(m)); this.coinMeshes.forEach((m, i) => m.visible = !this.coins.has(i)); if (this.coins.size === COINS.length) this.reward(false);
+    this.found = new Set(save.found); this.coins = new Set(save.coins); this.best = save.best || 0; this.markers.forEach(m => this.paintMarker(m)); this.coinMeshes.forEach((m, i) => m.visible = !this.coins.has(i)); this.gold = save.gold ?? this.coins.size >= GOLD; if (this.gold || this.coins.size === COINS.length) this.reward(false);
     this.tips = new Tips(this, document.getElementById('tip'), save.tips); this.bindInput(canvas);
     addEventListener('resize', () => this.resize()); if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(canvas); /* also turning a phone, and toolbars that come and go */ document.addEventListener('visibilitychange', () => { this.redraw = 2; this.pace.rest(1); if (document.hidden) this.remember(); }); addEventListener('pagehide', () => this.remember()); this.resize(); this.last = performance.now();
   }
@@ -86,7 +92,8 @@ export class Game {
     this.gate = mk(0, 0, '', {}); this.gate.g.scale.set(2.6, 2.2, 2.6); this.gate.g.visible = false; this.gate.sp.visible = false; this.gate.mat.uniforms.c.value.set('#ffb01f'); this.gate.rm.color.set('#ffb01f');
 // A thick gold coin with a raised rim, and < > on both sides
     const bits = [new THREE.CylinderGeometry(.82, .82, .15, 40).rotateX(Math.PI / 2), new THREE.TorusGeometry(.82, .1, 10, 40)], marks = []; for (const q of [-1, 1]) for (const r of [-1, 1]) marks.push(new THREE.BoxGeometry(.13, .46, .24).rotateZ(q * r * .62).translate(q * .36, r * .165, 0)); const sg = THREE.mergeGeometries(bits), mg = THREE.mergeGeometries(marks), mm = new THREE.MeshStandardMaterial({ color: '#7a4300', roughness: .6 }), sm = new THREE.MeshStandardMaterial({ color: '#ffc93c', emissive: '#ff9d00', emissiveIntensity: .75, metalness: .5, roughness: .3 });
-    this.coinMeshes = COINS.map(p => { const m = new THREE.Mesh(sg, sm); m.add(new THREE.Mesh(mg, mm)); m.position.set(p.x, p.y, p.z); this.scene.add(m); return m; });
+    this.hoard = COINS.map(p => { const d = p.garage && this.world.garages.find(g => g.home === p.garage), x = d ? d.x - Math.sin(d.a) * 3.2 : p.x, z = d ? d.z - Math.cos(d.a) * 3.2 : p.z; return { ...p, x, z, y: p.y ?? groundHeight(x, z) + (d ? 2.3 : 1.45), reach: p.reach || 3.4 }; });
+    this.coinMeshes = this.hoard.map(p => { const m = new THREE.Mesh(sg, sm); m.add(new THREE.Mesh(mg, mm)); m.position.set(p.x, p.y, p.z); this.scene.add(m); return m; });
   }
   // Road-sign colours: amber = not visited, green = visited, blue = services, brown = recreation
   paintMarker(m) {
@@ -260,11 +267,11 @@ export class Game {
     m.dismissed = true; const first = !this.found.has(m.stop.slug); this.found.add(m.stop.slug); this.paintMarker(m); if (first) { this.sound.chime(); this.persist(); } this.on.stop(m.stop.slug, first, this.progress());
   }
   progress() { const all = this.stops.filter(s => s.kind === 'project'); return { found: all.filter(s => this.found.has(s.slug)).length, total: all.length, coins: this.coins.size, of: COINS.length, best: this.best }; }
-  persist() { this.on.save({ found: [...this.found], coins: [...this.coins], best: this.best, tips: [...this.tips.seen], wins: this.save.wins || 0, react: this.save.react || 0, look: this.gfx.manual ? this.gfx.pick || this.save.look : undefined }); }
+  persist() { this.on.save({ found: [...this.found], coins: [...this.coins], gold: !!this.gold, best: this.best, tips: [...this.tips.seen], wins: this.save.wins || 0, react: this.save.react || 0, look: this.gfx.manual ? this.gfx.pick || this.save.look : undefined }); }
   startRace() { if (!this.p.car) return this.on.toast('You need wheels for this one'); this.race = { n: 0, t: 0, gates: RACE }; this.gate.g.visible = true; this.sound.chime(); this.on.toast('Hotfix Run: hit every gate'); this.setGate(); }
   setGate() { const g = this.race.gates[this.race.n]; this.gate.g.position.set(g.x, 0, g.z); }
   endRace(msg) { const R = this.race; this.race = null; if (R?.rival) this.street.leave(R.rival); this.gate.g.visible = false; this.on.toast(msg); }
-  reward(loud) { this.home.boost = 1.18; this.home.color.set('#ffcf40').multiplyScalar(1.25); if (loud) this.on.banner('All five coins', 'Your Hotfix GT is now gold, and faster'); }
+  reward(loud) { this.gold = true; this.home.boost = 1.18; this.home.color.set('#ffcf40').multiplyScalar(1.25); if (loud) this.on.banner('All ten coins', 'Your Hotfix GT is now gold, and faster'); }
   // Tell the driver once each time the car gets worse
   report() {
     const c = this.p.car; if (!c || this.locked || c.state === this.told) return; this.told = c.state;
@@ -276,7 +283,7 @@ export class Game {
       const d = Math.hypot(m.x - p.x, m.z - p.z); m.g.visible = !(m.race && this.race); m.sp.visible = d > 15; if (d < 3.6 && p.y < 2 && !this.race && !this.talk.active) { this.near = m; const slow = p.car ? p.car.speed < 1 : this.walker.v < .5; m.dwell = slow ? (m.dwell || 0) + dt : 0; if (m.stop && !m.dismissed && m.dwell > .45 && !w0) this.open(m); } else if (d > 6) { m.dismissed = false; m.dwell = 0; }
     }
     this.talk.update(dt);
-    COINS.forEach((s, i) => { const m = this.coinMeshes[i]; if (this.coins.has(i)) return; m.rotation.y += dt * 2; m.position.y = s.y + Math.sin(this.time * 2 + i) * .15; if (Math.hypot(s.x - p.x, (s.y - p.y - .8) * .8, s.z - p.z) < 3.4) { this.coins.add(i); m.visible = false; this.sound.chime(); this.persist(); if (this.coins.size === COINS.length) this.reward(true); else this.on.banner('Coin found', `${this.coins.size} of ${COINS.length}. Unlike most coins, this one keeps its value.`); } });
+    this.hoard.forEach((s, i) => { const m = this.coinMeshes[i]; if (this.coins.has(i)) return; m.rotation.y += dt * 2; if (s.lift) s.y = COINS[i].y + Math.max(0, this.world.bridge.a - .3) * s.lift; m.position.y = s.y + Math.sin(this.time * 2 + i) * .15; if (Math.hypot(s.x - p.x, (s.y - p.y - .8) * .8, s.z - p.z) < s.reach) { this.coins.add(i); m.visible = false; this.sound.chime(); if (this.coins.size === COINS.length) this.reward(true); this.persist(); if (this.coins.size < COINS.length) this.on.banner('Coin found', `${this.coins.size} of ${COINS.length}. Unlike most coins, this one keeps its value.`); } });
     this.street.update(dt); if (this.race?.street && p.car?.state === 'dead') this.street.finish(false, 'Your car crashed for good'); else if (this.race?.street && this.race.rival.state === 'dead') this.street.finish(true, 'They broke down');
     if (this.race && !(this.race.wait > 0)) { const R = this.race, G = R.gates[R.n]; R.t += dt; if (Math.hypot(G.x - p.x, G.z - p.z) < (R.street ? 11 : 8.5)) { R.n++; if (R.n < R.gates.length || !R.street) this.sound.chime(R.n < R.gates.length); if (R.n >= R.gates.length) { if (R.street) return this.street.finish(true); const t = R.t, rec = !this.best || t < this.best; if (rec) this.best = t; this.persist(); this.race = null; this.gate.g.visible = false; this.on.banner(rec ? 'New best time' : 'Hotfix deployed', `${t.toFixed(1)} s${rec ? '' : ` (best ${this.best.toFixed(1)} s)`}`); } else this.setGate(); } }
     if (outOfBounds(p.x, p.y, p.z) && !this.sinking) { this.sinking = 1.1; for (let i = 0; i < 30; i++) this.puff(p.x, -1.4, p.z, 2); this.sound.burst(.4, 1500, .9); } if (this.sinking) { this.sinking -= dt; if (this.sinking <= 0) { this.sinking = 0; const m = 'Swimming is not a supported feature'; if (p.car) this.recover(m); else this.ashore(m); } }
