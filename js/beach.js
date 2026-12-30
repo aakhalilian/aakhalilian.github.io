@@ -88,7 +88,7 @@ export class Beach {
     if (live) { for (const G of this.games) this.play(G, dt); for (const b of this.balls) if (!b.game) this.roll(b, dt); }
   }
   person(q, dt) {
-    const g = this.g; q.ph += dt; q.pv = (q.pv || 0) + (q.v - (q.pv || 0)) * Math.min(1, dt * 7); if (!(q.hop > 0)) q.st += pace(q.pv, dt, q.size, q.walk); if (q.swing > 0) q.swing -= dt; const c = g.p.car;
+    const g = this.g; q.ph += dt; q.pv = (q.pv || 0) + (q.v - (q.pv || 0)) * Math.min(1, dt * 7); if (!(q.hop > 0)) q.st += pace(q.pv, dt, q.size, q.walk); if (q.swing > 0) q.swing -= dt; const c = g.p.car || g.p.boat;
     if (c && q.hop <= 0 && c.speed > 3.5 && !q.post?.y) { // nobody can reach the lifeguard up there
       const dx = q.x - c.x, dz = q.z - c.z, d = dx * dx + dz * dz; if (d < 30 + c.speed * 1.4 && dx * c.vx + dz * c.vz > 0 && Math.abs(-dx * Math.cos(c.h) + dz * Math.sin(c.h)) < 2.4) { q.hop = 1; const s = -dx * Math.cos(c.h) + dz * Math.sin(c.h) > 0 ? 1 : -1; q.jx = -Math.cos(c.h) * s * 2.6; q.jz = Math.sin(c.h) * s * 2.6; if (!q.post && !q.G) { this.free(q); q.act = 'idle'; q.go = null; q.left = 2 + R() * 2; } q.down = 0; g.police.minor(); } }
     if (q.hop > 0) { q.hop -= dt * 1.15; q.x += q.jx * dt; if (!q.post) q.z = Math.min(strand(q.x, 314), q.z + q.jz * dt); q.y = groundHeight(q.x, q.z) + Math.sin(Math.max(0, q.hop) * Math.PI) * 2.5; return; }

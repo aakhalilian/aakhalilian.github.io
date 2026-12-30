@@ -108,6 +108,6 @@ export class Crowd {
       }
       o.position.set(p.x, y, p.z); o.rotation.set(0, p.yaw ?? a + back, 0); o.scale.setScalar(p.size); o.updateMatrix(); if (p.hop > 0) set[p.kind].put(o.matrix, p.who, -.7, .4, -2.3, -2.3, 1, .6, .3, .5, -.5, -.4); else set[p.kind].put(o.matrix, p.who, ...P);
     });
-    this.beach?.put(this.near, this.far, eye, sight); this.corner?.put(o, this.near, this.far, eye, sight); for (const k of KINDS) { this.near[k].send(); this.far[k].send(); }
+    this.beach?.put(this.near, this.far, eye, sight); this.corner?.put(o, this.near, this.far, eye, sight); this.afloat?.put(o, this.near, this.far, eye, sight); for (const k of KINDS) { this.near[k].send(); this.far[k].send(); }
   }
 }

@@ -2,10 +2,13 @@
 // surveyHarbor marks what must be flat before the land is made, harbor plans the rest. These are extra methods for World; the tools they use are in lots.js.
 import * as THREE from '../lib/three.js';
 import { EDGES, NODES, PADS, COASTS, KERB, on, floor, landHeight, stream } from './land.js';
+import { groundHeight } from './world.js';
 import { BOATS, hull, gloss } from './boats.js';
+import { seaLevel } from './sea.js';
 import { facing } from './lots.js';
+import { rng } from './textures.js';
 
-const C = c => new THREE.Color(c), LEVEL = -1.55, DECK = -.92, WALLS = ['#f2d5c4', '#c9dfe0', '#f3e3b8', '#dfe6cf', '#e9c9c4', '#cfd4e6', '#f4efe3', '#b9d0c0', '#efc9a0', '#d8c3dc', '#a9c3d6', '#e8dcc4'], TRIMS = ['#fbf8ef', '#fbf8ef', '#f4e9d2', '#ffffff'], ACCENT = ['#a8452f', '#27466e', '#1f6f5c', '#7a2f4a', '#c98a2e', '#3b3f43'];
+const GONE = new THREE.Matrix4().makeScale(0, 0, 0).setPosition(0, -9999, 0), C = c => new THREE.Color(c), LEVEL = -1.55, DECK = -.92, WALLS = ['#f2d5c4', '#c9dfe0', '#f3e3b8', '#dfe6cf', '#e9c9c4', '#cfd4e6', '#f4efe3', '#b9d0c0', '#efc9a0', '#d8c3dc', '#a9c3d6', '#e8dcc4'], TRIMS = ['#fbf8ef', '#fbf8ef', '#f4e9d2', '#ffffff'], ACCENT = ['#a8452f', '#27466e', '#1f6f5c', '#7a2f4a', '#c98a2e', '#3b3f43'];
 const at = (g, x, y, z, ry = 0, rx = 0, rz = 0) => g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')).setPosition(x, y, z));
 const edge = (a, b) => EDGES.find(e => e.a.key === a && e.b.key === b), PIERS = [[-505, 'PIER 0'], [-572, 'PIER 1'], [-639, 'PIER 2']], DOCKS = [-206, -122, -34, 58, 142], LIGHT = { x: -917, z: -577, y: 12.5 };
 // Cherry Pick Park: steps from the top of the hill down to Cherry Pick Ave, with a landing at every bend
@@ -19,7 +22,7 @@ export const Harbor = {
     PADS.push({ x: -629, z: -140, w: 13, d: 13, a: 0, y: high - .1 }, { ...LIGHT, w: 17, d: 17, a: 0 }); this.lookout = high;
   },
   harbor() {
-    const r = this.r; this.boatList = []; this.homes = []; this.parkland(); this.towers(); this.piers(); this.cargo(); this.marina(); this.lighthouse(); this.crooked();
+    const r = this.r; this.boatList = []; this.dockLines = []; this.homes = []; this.parkland(); this.towers(); this.piers(); this.cargo(); this.marina(); this.anchorage(); this.lighthouse(); this.crooked();
     // Which side of a street is built on: the outer streets have the water on the other side
     const inner = { a: 1, e: -1 }, hill = EDGES.filter(e => e.cross && !e.crooked && !e.bridge && !e.a.city), way = e => e.a.key[0] === e.b.key[0] ? 1 : 0; // streets over the hill first, then the avenues
     for (const e of hill.sort((p, q) => way(p) - way(q))) for (const f of [1, -1]) {
@@ -130,36 +133,55 @@ export const Harbor = {
   marina() {
     const quay = z => { let best = null; const P = COASTS.harbor; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; if (a[1] > z !== b[1] > z) { const x = a[0] + (z - a[1]) / (b[1] - a[1]) * (b[0] - a[0]); if (best === null || x < best) best = x; } } return best; }, B = this.B.roof, r = this.r, wood = ['#a58a68', '#99805f'];
     const sizes = [['yacht', 'yacht', 'cruiser'], ['cruiser', 'yawl', 'cruiser', 'trawler'], ['sloop', 'yawl', 'cruiser', 'sloop'], ['sloop', 'runabout', 'sloop', 'cruiser'], ['trawler', 'tug', 'trawler', 'runabout']], names = ['Dock 0', 'Dock 1', 'Dock 2', 'Dock 3', 'Dock 4'], says = ['First come, first served', 'Containers welcome', 'No forced pushes', 'Please commit slowly', 'Fresh catch() daily'];
-    this.berths = []; DOCKS.forEach((z, n) => {
+    for (const [z, k] of [[350, 1], [355, 2]]) this.moor('runabout', -13.5, z, -Math.PI / 2, k); /* two for hire at the pier in town */ this.berths = []; DOCKS.forEach((z, n) => {
       const x0 = quay(z), y0 = (landHeight(x0 + 3, z) ?? 1.4) + .05, x1 = x0 - 13, end = -948, W = 1.7, box = (x, zz, w, d, y = DECK) => { this.later(x, y, zz, 0, () => { const R = this.B.roof, long = w > d, L = long ? w : d, m = Math.round(L / .9); for (let k = 0; k < m; k++) { const o = -L / 2 + (k + .5) * L / m; R.box(long ? o : 0, -.14, long ? 0 : o, long ? L / m - .05 : w, .14, long ? d : L / m - .05, wood[k % 2]); } R.box(0, -.75, 0, w - .1, .6, d - .1, '#6a5a48'); }); floor({ x0: x - w / 2, x1: x + w / 2, z0: zz - d / 2, z1: zz + d / 2, at: () => y }); };
       // Gangway, the long dock, and fingers with a boat on either side
       floor({ x0: x1, x1: x0 + 1.4, z0: z - 1.5, z1: z + 1.5, at: x => x > x0 ? y0 + .34 : y0 + .34 + (DECK - y0 - .34) * (x0 - x) / (x0 - x1) }); this.later((x0 + x1) / 2, 0, z, 0, () => { const R = this.B.roof, D = this.D.roof, L = x0 - x1, y1 = y0 + .34, a = Math.atan2(y1 - DECK, L); const g = new THREE.BoxGeometry(Math.hypot(L, y1 - DECK), .16, 3).rotateZ(a); g.translate(0, (y1 + DECK) / 2 - .08, 0); R.geo(g, '#8d959c'); for (const s of [-1, 1]) for (const h of [.5, 1]) { const q = new THREE.BoxGeometry(Math.hypot(L, y1 - DECK), .06, .06).rotateZ(a); q.translate(0, (y1 + DECK) / 2 + h, s * 1.45); D.geo(q, '#e9e6da'); } });
       box((x1 + end) / 2, z, x1 - end, W * 2); const kinds = sizes[n]; let x = x1 - 5, k = 0; while (x > end + 5) {
         const t = kinds[k % kinds.length], b = BOATS[t], L = b.L + 1.5, gap = b.W + 1.3, F = 1.2; if (x - gap * 2 - F < end) break; for (const s of [1, -1]) {
           box(x - gap - F / 2, z + s * (W + L / 2), F, L); this.later(x - gap - F / 2, 0, z + s * (W + L), 0, () => { this.B.roof.geo(at(new THREE.CylinderGeometry(.2, .2, 8, 8), 0, -2.6, 0), '#6b5848'); this.B.roof.geo(at(new THREE.ConeGeometry(.24, .3, 8), 0, 1.55, 0), '#f4f1ea'); }); this.col.round(x - gap - F / 2, z + s * (W + L), .24, 2);
-          for (const q of [0, 1]) if (r() < .86) this.moor(t, x - gap * .5 - q * (gap + F), z + s * (W + b.L / 2 + .5 + (b.back || .5)), s > 0 ? 0 : Math.PI, (r() * 3) | 0); if (k % 2 === 0) { const X = x - gap - F / 2, Z = z + s * (W - .35); this.later(X, DECK, Z, 0, () => { const D = this.D.roof; D.box(0, 0, 0, .3, 1, .3, '#f4f1ea'); D.box(0, 1, 0, .36, .1, .36, '#24508f'); }); this.spills.push({ x: X, z: Z, s: 6, c: '#ffe2b0' }); }
+          for (const q of [0, 1]) if (r() < .86) this.moor(t, x - gap * .5 - q * (gap + F), z + s * (W + b.L / 2 + .5 + (b.back || .5)), s > 0 ? 0 : Math.PI, (r() * 3) | 0); else { const t = L > 13 ? 'runabout' : 'dinghy', b = BOATS[t]; this.moor(t, x - gap * .5 - q * (gap + F), z + s * (W + b.L / 2 + .5 + (b.back || .5)), s > 0 ? 0 : Math.PI, k % 3); } /* no berth stays empty */ if (k % 2 === 0) { const X = x - gap - F / 2, Z = z + s * (W - .35); this.later(X, DECK, Z, 0, () => { const D = this.D.roof; D.box(0, 0, 0, .3, 1, .3, '#f4f1ea'); D.box(0, 1, 0, .36, .1, .36, '#24508f'); }); this.spills.push({ x: X, z: Z, s: 6, c: '#ffe2b0' }); }
         } x -= gap * 2 + F; k++; if (r() < .4) this.berths.push([x + 1, z]);
       }
+      this.dockLines.push([end, x1 - 1, z]); for (const s of [-1, 1]) this.moor(n % 2 ? 'dinghy' : 'runabout', end - 1 - 1.7 - (n % 2 ? 1.1 : 1.5), z + s * 3.6, s > 0 ? 0 : Math.PI, (n + (s > 0 ? 1 : 0)) % 3); // along the end of the dock
       box(end - 1, z, 3.4, 13); this.lamps.push({ x: end - 1, z: z + 4, y: DECK, a: Math.PI / 2, zn: '' }); for (const [bx, bz] of [[end - 2, z - 3]]) this.props.push({ t: 'bench', x: bx, z: bz, a: -Math.PI / 2 }); this.boards.push({ x: x0 + 2.6, y: y0 + 3.1, z, a: Math.PI / 2, w: 4.6, h: 1.25, lines: [names[n], says[n]], legs: [-2.15, 2.15], colors: ['#24508f', '#fbf8ef'] });
       this.claim({ x: x0 + 3, z, w: 8, d: 5, a: 0 });
     });
     // Rocks that keep the swell out, with a gap to sail through at each end
-    for (let i = 0; i < 9; i++) { const z0 = -232 + i * 45; if (i === 4) continue; this.later(-976, 0, z0 + 22, 0, () => { const r = this.r, R = this.B.roof; for (let k = 0; k < 34; k++) { const s = 1.5 + r() * 1.7; R.geo(at(new THREE.IcosahedronGeometry(s, 0), (r() - .5) * 7, -2.5 + r() * 1.7, (k / 34 - .5) * 47, r() * 6, r() * 6), this.pick(['#7f7a72', '#8f897f', '#6f6b65'])); } }); }
-    for (const [x, z, c] of [[-968, -44, '#d8352a'], [-968, -58, '#2f9a5a'], [-394, 150, '#d8352a'], [-420, 60, '#2f9a5a']]) this.later(x, LEVEL, z, 0, () => { const R = this.B.roof; R.geo(at(new THREE.CylinderGeometry(.9, 1, .7, 12), 0, .1, 0), c); R.geo(at(new THREE.ConeGeometry(.6, 2.2, 8), 0, 1.5, 0), c); });
+    for (let i = 0; i < 9; i++) { const z0 = -232 + i * 45; if (i === 4) continue; this.col.box(-976, z0 + 22, 8, 49, 3, -3); this.later(-976, 0, z0 + 22, 0, () => { const r = this.r, R = this.B.roof; for (let k = 0; k < 34; k++) { const s = 1.5 + r() * 1.7; R.geo(at(new THREE.IcosahedronGeometry(s, 0), (r() - .5) * 7, -2.5 + r() * 1.7, (k / 34 - .5) * 47, r() * 6, r() * 6), this.pick(['#7f7a72', '#8f897f', '#6f6b65'])); } }); }
+    for (const [x, z, c] of [[-968, -44, '#d8352a'], [-968, -58, '#2f9a5a'], [-368, 150, '#d8352a'], [-420, 60, '#2f9a5a']]) this.col.round(x, z, 1, 3), this.later(x, LEVEL, z, 0, () => { const R = this.B.roof; R.geo(at(new THREE.CylinderGeometry(.9, 1, .7, 12), 0, .1, 0), c); R.geo(at(new THREE.ConeGeometry(.6, 2.2, 8), 0, 1.5, 0), c); });
   },
-  moor(kind, x, z, a, k = 0) { const b = BOATS[kind]; this.boatList.push({ kind, k, x, z, a, ph: (x * 7 + z * 3) % 6.28 }); this.col.obox(x, z, b.W * .8, b.L * .86, a, LEVEL + 9 + Math.max(1.6, b.L * .16) - 1, -9); },
+  // Boats at anchor in the bays, all with the bow into the wind, each on its buoy. And boats along the canal
+  anchorage() {
+    const r = rng(77), R = this.B.roof, kinds = ['sloop', 'yawl', 'sloop', 'cruiser', 'yawl', 'runabout', 'sloop', 'cruiser', 'sloop', 'yacht', 'yawl', 'dinghy'], wind = -.64, lie = []; let n = 0;
+    const deep = (x, z, m) => [0, 1, 2, 3, 4, 5, 6, 7].every(i => groundHeight(x + Math.sin(i * .785) * m, z + Math.cos(i * .785) * m) < -2.9), drop = (t, x, z, a, k, party) => { this.moor(t, x, z, a, k); const b = this.boatList.at(-1); b.anchor = true; b.party = party; lie.push([x, z]); };
+    for (const [cx, cz, rx, rz, many] of [[-196, 392, 118, 38, 15], [196, 392, 104, 34, 11], [-716, 330, 70, 26, 8], [505, -110, 66, 62, 8], [-1096, 70, 26, 96, 8], [470, 200, 30, 60, 4]]) for (let i = 0, got = 0; got < many && i < many * 30; i++) {
+      const a = r() * 6.283, d = Math.sqrt(r()), x = cx + Math.cos(a) * d * rx, z = cz + Math.sin(a) * d * rz, t = kinds[n % kinds.length], L = BOATS[t].L, h = wind + (r() - .5) * .3; if (!deep(x, z, L / 2 + 5) || lie.some(q => Math.hypot(q[0] - x, q[1] - z) < 23) || Math.abs(x) < 60 && z < 420) continue; got++; n++; drop(t, x, z, h, (r() * 3) | 0, r() < .55 ? 1 + (r() * 3 | 0) : 0);
+      const o = L / 2 + 2.4, X = x + Math.sin(h) * o, Z = z + Math.cos(h) * o; this.later(X, LEVEL, Z, 0, () => { R.geo(at(new THREE.SphereGeometry(.34, 10, 8), 0, .12, 0), n % 2 ? '#e8602a' : '#f4f1ea'); R.geo(at(new THREE.CylinderGeometry(.35, .35, .1, 10), 0, .1, 0), '#24508f'); });
+    }
+    { const x = -96, z = 372, c = Math.cos(wind), s = Math.sin(wind); if (!lie.some(q => Math.hypot(q[0] - x, q[1] - z) < 18)) [['cruiser', 0], ['runabout', 3.5], ['cruiser', -4.5], ['dinghy', 5.8]].forEach(([t, o], i) => drop(t, x + c * o, z - s * o, wind, i, 3)); } // four tied together, and a party
+    const P = COASTS.harbor, side = z => { let best = -1e9; P.forEach((a, i) => { const b = P[(i + 1) % P.length]; if (a[1] > z !== b[1] > z) best = Math.max(best, a[0] + (z - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); }); return best; };
+    ['runabout', 'cruiser', 'dinghy', 'sloop', 'runabout', 'cruiser', 'dinghy', 'runabout', 'sloop', 'cruiser', 'runabout'].forEach((t, i) => { const z = 196 - i * 16.5, b = BOATS[t], q = Math.max(side(z - b.L / 2), side(z), side(z + b.L / 2)); this.moor(t, q + b.W / 2 + .9, z, i % 3 ? 0 : Math.PI, i % 3); });
+  },
+  moor(kind, x, z, a, k = 0) { const { L, W, back } = BOATS[kind], b = { kind, k, L, W, back, x, z, a, ph: (x * 7 + z * 3) % 6.28, home: { x, z, a } }; b.wall = this.wall(b); this.boatList.push(b); },
+  // One that has no berth because it is always on its way
+  roamer(kind, k) { const { L, W, back } = BOATS[kind], b = { kind, k, L, W, back, x: 0, z: 0, a: 0, ph: this.boatList.length % 6.28, out: true, roam: true, wall: null }; b.home = b; this.boatList.push(b); return b; },
+  wall(b) { return this.col.obox(b.x, b.z, b.W * .8, b.L * .86, b.a, LEVEL + 9 + Math.max(1.6, b.L * .16) - 1, -9); },
+  // Someone takes this one out: it is drawn on its own from now on. And back again
+  unmoor(b) { b.out = true; const s = this.fleets.find(f => f.l.includes(b)), i = s.l.indexOf(b); for (const m of [s.near, s.far]) if (m) { m.setMatrixAt(i, GONE); m.instanceMatrix.needsUpdate = true; } },
+  moorAgain(b) { b.out = false; b.fresh = true; b.wall = this.wall(b); },
   // The boats, one set per model, rocking a little when you are near. Each set is drawn twice: in full detail for the boats close to you, and plainer for the rest
   launch() {
     this.fleets = []; if (!this.boatList.length) return; const mat = this.mat.boat, sets = new Map(); for (const b of this.boatList) { const k = b.kind + b.k; (sets.get(k) || sets.set(k, []).get(k)).push(b); } for (const l of sets.values()) this.fleets.push({ l, far: this.instanced(this.boatShape(l[0], false), mat, l.map(o => ({ ...o, y: LEVEL })), (o, e) => { o.rotation.y = e.a; }), near: null, on: '' });
   },
-  boatShape(o, near) { const b = new this.Builder(); BOATS[o.kind].make(b, o.k, near); return b.mesh(this.mat.boat).geometry; },
+  boatShape(o, near) { const b = new this.Builder(); BOATS[o.kind].make(b, o.k, near); const g = b.mesh(this.mat.boat).geometry, { L, W } = BOATS[o.kind]; g.userData = { helm: b.helm, seats: b.seats, L, W }; return g; },
   bob(px, pz) {
-    if (!this.fleets?.length || (this.bobs = (this.bobs || 0) + 1) % 2) return; const t = performance.now() / 1000, o = this._b ||= new THREE.Object3D(), gone = this._g ||= new THREE.Matrix4().makeScale(0, 0, 0).setPosition(0, -9999, 0); o.rotation.order = 'YXZ'; let built = false;
+    if (!this.fleets?.length || (this.bobs = (this.bobs || 0) + 1) % 2) return; const t = performance.now() / 1000, o = this._b ||= new THREE.Object3D(), gone = GONE; o.rotation.order = 'YXZ'; let built = false;
     for (const s of this.fleets) {
       if (!s.near && !built && s.l.some(b => Math.hypot(b.x - px, b.z - pz) < 90)) { built = true; s.near = this.instanced(this.boatShape(s.l[0], true), this.mat.boat, s.l, () => {}); s.l.forEach((b, i) => s.near.setMatrixAt(i, gone)); s.near.instanceMatrix.needsUpdate = true; this.sight?.keep(s.near); } // one new shape at a time, before you get to it
-      let moved = false; s.l.forEach((b, i) => {
-        const d = Math.hypot(b.x - px, b.z - pz), close = !!s.near && d < (b.close ? 80 : 72), swap = close !== !!b.close; if (d > 180 && !swap) return; b.close = close; moved = true;
-        o.position.set(b.x, LEVEL + Math.sin(t * .9 + b.ph) * .05, b.z); o.rotation.set(Math.sin(t * .7 + b.ph) * .009, b.a, Math.sin(t * .8 + b.ph * 2) * .022); o.updateMatrix(); (close ? s.near : s.far).setMatrixAt(i, o.matrix); if (swap && s.near) (close ? s.far : s.near).setMatrixAt(i, gone);
+      let moved = false; s.l.forEach((b, i) => { if (b.out) return; if (b.anchor) b.yaw = b.a + Math.sin(t * .06 + b.ph) * .16; // swings round its anchor
+        const d = Math.hypot(b.x - px, b.z - pz), close = !!s.near && d < (b.close ? 80 : 72), swap = close !== !!b.close; if (d > 180 && !swap && !b.fresh) return; b.fresh = false; b.close = close; moved = true;
+        o.position.set(b.x, seaLevel(b.x, b.z) + Math.sin(t * .9 + b.ph) * .05, b.z); o.rotation.set(Math.sin(t * .7 + b.ph) * .009, b.yaw ?? b.a, Math.sin(t * .8 + b.ph * 2) * .022); o.updateMatrix(); (close ? s.near : s.far).setMatrixAt(i, o.matrix); if (swap && s.near) (close ? s.far : s.near).setMatrixAt(i, gone);
       }); if (moved) { s.far.instanceMatrix.needsUpdate = true; if (s.near) s.near.instanceMatrix.needsUpdate = true; }
     }
   },

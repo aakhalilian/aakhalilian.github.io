@@ -1,7 +1,7 @@
 // First-time hints in the corner of the screen. Each one shows once, ever, and goes away when you do the thing.
 //   text: for the keyboard, with keys in front    tap: the same for a phone
 //   when: is it worth saying now    done: they just did it, or it no longer applies    first: order, lowest first    secs: how long it stays
-const foot = g => !g.p.car, wheels = g => !!g.p.car;
+const foot = g => !g.p.car && !g.p.boat, wheels = g => !!g.p.car;
 export const TIPS = [
   { id: 'out', first: 1, keys: ['F'], tap: 'Tap Get out to leave the car', text: 'Get out of the car', when: g => wheels(g) && g.played > 2.5, done: foot },
   { id: 'talk', first: 2, keys: ['E'], tap: 'Get close to people and tap the yellow button to talk', text: 'Talk to people in the street when you are on foot', when: g => g.talk.near || g.played > 11, done: g => g.talk.active },
@@ -9,6 +9,8 @@ export const TIPS = [
   { id: 'police', first: 0, text: 'Code Police are after you. More stars, more patrol cars. Stay out of their sight to lose them.', secs: 9, when: g => g.police.wanted, done: g => !g.police.wanted },
   { id: 'repair', first: 1, keys: ['R'], text: 'Repair the car and put it back on the road', desk: true, when: g => wheels(g) && !g.police.wanted && (g.p.car.state === 'severe' || g.p.car.state === 'failing'), done: g => foot(g) || g.p.car.state === 'ok' },
   { id: 'in', first: 1, keys: ['F'], tap: 'Tap Get in. Any car, bus, truck or bike will do.', text: 'Get in. Any car, bus, truck or bike will do.', when: g => foot(g) && !g.walker.seat && g.ride, done: wheels },
+  { id: 'swap', first: 1, keys: ['E'], tap: 'Tap the yellow button to swap boats.', text: 'Swaps to the boat next to you. Slow down beside any of them, they stop for you.', secs: 8, when: g => g.p.boat && g.crews(60), done: g => !g.p.boat },
+  { id: 'boat', first: 1, keys: ['F'], tap: 'Gas and Brake work the engine. Tap Step off next to a dock or the beach.', text: 'Step off next to a dock, a quay or the beach. W and S work the engine.', secs: 9, when: g => g.p.boat?.speed > 1, done: g => !g.p.boat },
   { id: 'nitro', first: 2, keys: ['Shift'], tap: 'Hold the Nitro button for a burst of speed', text: 'Hold for nitro', when: g => wheels(g) && g.p.car.t.nitro && g.p.car.forward > 9 && g.played > 24, done: g => foot(g) || g.p.car.burning },
   { id: 'race', first: 1, keys: ['E'], tap: 'Tap the yellow button to challenge a sports car to a street race', text: 'Challenge a sports car to a street race', when: g => g.offer?.kind === 'race', done: g => foot(g) || !!g.race },
   { id: 'use', first: 1, keys: ['E'], tap: 'Tap the yellow button to use things: benches, beach chairs, machines, phones', text: 'Use things around the city: benches, beach chairs, machines, phones', when: g => g.offer?.kind === 'thing' || g.offer?.kind === 'ball', done: g => !!g.walker.seat || g.things.used > 0 || wheels(g) },

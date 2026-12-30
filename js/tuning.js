@@ -54,8 +54,30 @@ export const ENGINES = {
   patrol: { cyl: 6, idle: 750, red: 6600, gears: 6, cut: 1300, rumble: .5, rasp: .2, gain: 1, harm: [1, .7, .4, .25, .12] },
   bike: { cyl: 4, idle: 1300, red: 13000, gears: 6, cut: 3200, rumble: .12, rasp: .3, gain: .8, harm: [1, .45, .55, .3, .3, .16, .12] },
   scooter: { cyl: 2, idle: 1600, red: 8200, gears: 1, cut: 1900, rumble: .1, rasp: .34, gain: .62, harm: [1, .3, .7, .25, .5, .2, .3] },
+  outboard: { cyl: 6, idle: 720, red: 5600, gears: 1, cut: 1100, rumble: .5, rasp: .24, gain: 1, harm: [1, .8, .45, .3, .18, .1] },
+  marine: { cyl: 6, idle: 480, red: 2100, gears: 1, cut: 560, rumble: .9, rasp: .2, gain: 1.05, harm: [1, .9, .5, .3, .15] },
+  auxiliary: { cyl: 3, idle: 620, red: 2600, gears: 1, cut: 640, rumble: .6, rasp: .16, gain: .8, harm: [1, .7, .4, .2, .1] },
   electric: { electric: true, gain: .5 },
 };
+
+// Boats you can ride. top: m/s, pow: push, turn: radians a second, answer: how quickly it starts turning, grip: how well it holds sideways, hands and throttle: how fast wheel and engine follow
+//   lift: how far the bow comes up, rise: how far it rises out of the water at speed, lean: into a turn (below 0: out of it), draft: how deep it goes, tall: the bridge has to open for it, planes: throws water behind it, roof: how high the camera looks from
+export const CRAFT = {
+  dinghy: { name: 'Micro Service', top: 11, pow: 4.6, turn: 1.3, answer: 3.8, grip: 1.6, hands: 6, throttle: 3.2, lift: .09, rise: .08, lean: .02, draft: .2, roof: 1.3, engine: 'outboard', planes: true },
+  sail: { name: 'Async Await', top: 9, pow: 1.7, turn: .46, answer: 1.2, grip: 2.4, hands: 2.6, throttle: 1.2, lift: .01, rise: 0, lean: -.03, draft: .8, roof: 4, engine: 'auxiliary', tall: true },
+  runabout: { name: 'Quick Commit', top: 24, pow: 8.5, turn: 1.15, answer: 3.4, grip: 1.7, hands: 6, throttle: 3.5, lift: .1, rise: .16, lean: .016, draft: .3, roof: 1.6, engine: 'outboard', planes: true },
+  cruiser: { name: 'Cabin Cache', top: 16.5, pow: 4.6, turn: .72, answer: 1.9, grip: 1.5, hands: 4, throttle: 1.8, lift: .06, rise: .12, lean: .009, draft: .55, roof: 3.9, engine: 'marine', tall: true, planes: true },
+  yacht: { name: 'Enterprise Edition', top: 14, pow: 2.7, turn: .42, answer: 1.1, grip: 1.3, hands: 2.6, throttle: 1.1, lift: .03, rise: .1, lean: .006, draft: .9, roof: 5.6, engine: 'marine', tall: true },
+  sloop: { name: 'Lazy Loader', top: 7.5, pow: 1.9, turn: .62, answer: 1.6, grip: 2.2, hands: 3, throttle: 1.6, lift: .015, rise: 0, lean: -.02, draft: .7, roof: 2.6, engine: 'auxiliary', tall: true },
+  yawl: { name: 'Long Poller', top: 8.5, pow: 1.7, turn: .48, answer: 1.3, grip: 2.2, hands: 2.6, throttle: 1.3, lift: .012, rise: 0, lean: -.02, draft: .8, roof: 3, engine: 'auxiliary', tall: true },
+};
+
+// Working boats: they sail and they are moored, but nobody hands you the wheel. inside: you can't see who steers
+CRAFT.trawler = { name: 'Catch Block', top: 9, pow: 1.6, turn: .42, answer: 1.1, grip: 1.6, hands: 2.4, throttle: 1, lift: .02, rise: 0, lean: -.01, draft: 1, roof: 4, engine: 'marine', tall: true, work: true, inside: true };
+CRAFT.tug = { ...CRAFT.trawler, name: 'Pull Request', top: 8, pow: 2.2, turn: .6 }; CRAFT.bus = { ...CRAFT.trawler, name: 'WebSocket Water Bus', top: 14, pow: 2.8, turn: .5, answer: 1.4, draft: .7, roof: 4.6 };
+// Life on the water. cruise: how much of its top speed a boat uses. about: how many should be near you. greet: how close you must come before they stop for you (metres), patience: for how long (seconds)
+// dock: people on each dock. wakes, long: how many wakes are drawn and how many pieces they have, reach: up to what distance
+export const AFLOAT = { cruise: .62, about: 9, greet: 9, patience: 40, dock: 4, wakes: 14, long: 18, reach: 260 };
 
 // Breakpoint Bridge. angle: how far the two leaves open, leaf: how long each is, warn, gates and move: seconds for the bells, the gates and the leaves, call: how far off a boat asks for it to open,
 // from: how far away boats start, speed: how fast they go, every: seconds between boats
@@ -88,7 +110,7 @@ export const BEACH = { people: 104, lite: 30, rest: [35, 110], wake: 20, court: 
 export const STREETLIFE = {
   gain: 1, foot: 1, car: .24, open: .5, phones: .4,
   road: .5, crowd: .5, waves: .6, birds: .2, chatter: .5, gulls: .16, cars: .5, steps: .3, others: .11,
-  horn: [14, 46], siren: [80, 210], gull: [7, 24], chat: [5, 15], passing: 4, reach: 42,
+  horn: [14, 46], siren: [80, 210], clink: [.5, 2.6], toot: [22, 70], gull: [7, 24], chat: [5, 15], passing: 4, reach: 42,
 };
 
 // The graphics levels: Max, Medium and Fast, the three that G goes through, and Fast without shadows for machines that need even less.

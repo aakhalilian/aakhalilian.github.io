@@ -152,6 +152,7 @@ class Colliders {
   // The same, turned by an angle. It is worked out in its own directions: s and c turn a point into them and back
   obox(x, z, w, d, a, h = 50, y = 0, k = 0) { const s = Math.sin(a), c = Math.cos(a), X = (Math.abs(w * c) + Math.abs(d * s)) / 2, Z = (Math.abs(w * s) + Math.abs(d * c)) / 2, o = { x0: -w / 2, x1: w / 2, z0: -d / 2, z1: d / 2, h: y + h, y, k, x, z, s, c }; this.add(o, x - X, z - Z, x + X, z + Z); return o; }
   round(x, z, r, h = 6) { this.add({ x, z, r, h, y: 0 }, x - r, z - r, x + r, z + r); }
+  remove(o) { for (const l of this.map.values()) { const i = l.indexOf(o); if (i >= 0) l.splice(i, 1); } }
   // Calls hit(nx, nz, depth, what) for everything a circle at (x, y, z) overlaps.
   test(x, y, z, rad, hit) {
     const c = this.cell, seen = new Set(), X = x, Z = z, tell = hit;
@@ -450,7 +451,7 @@ export class World {
       const x = -520 + r() * 940, z = -290 - r() * 330, grove = Math.sin(x * .03 + 2) + Math.sin(z * .045 + x * .02); if (grove < .1 && r() < .72 || Math.abs(x - N.trackX(z)) < 9 || Math.hypot(x - N.MILL.x, z - N.MILL.z) < 17 || signZone(x, z)) continue;
       const y = N.hillHeight(x, z); if (y > .5 && x < 104) this.trees.push({ x, y: y - .25, z, s: .8 + r() * .85, wild: true });
     }
-    this.col.box(0, -626, 1300, 12, 300); // the far mountains are as far as you can go
+    this.col.box(0, -626, 1300, 12, 300).air = true; // the far mountains are as far as you can go, except by boat
     const gate = N.trackX(-274); for (const [a, b] of [[-344, gate - 7], [gate + 7, 279], [297, 344]]) { this.col.box((a + b) / 2, -274.4, b - a, .5, 1.1); this.B.roof.box((a + b) / 2, .55, -274.4, b - a, .35, .1, '#c9ccce'); for (let x = a; x <= b; x += 6) this.B.roof.box(x, 0, -274.6, .2, .8, .2, '#8a8d8f'); }
     this.windmill(r);
     // Your name, up on the hill
