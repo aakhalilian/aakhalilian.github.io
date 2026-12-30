@@ -177,7 +177,7 @@ export class Game {
   // Step out of the car, on whichever side is free
   leave() {
     const p = this.p, c = p.car; c.vx *= .3; c.vz *= .3; Object.assign(c.input, { gas: 0, brake: 0, steer: 0, hand: false, boost: false }); c.mode = 'loose'; /* it rolls to a stop by itself */ c.idle = 0; this.sound.horn(false);
-      const w = this.walker, s = Math.sin(c.h), k = Math.cos(c.h); for (const q of [1, -1]) { const o = (c.t.W / 2 + .75) * q; w.x = c.x + k * o; w.z = c.z - s * o; if (!this.world.col.blocked(w.x, 1, w.z, .3)) break; } w.h = c.h; w.y = groundHeight(w.x, w.z); w.v = 0; w.vy = 0; w.root.visible = true; this.look.yaw = wrap(c.h + this.look.yaw); this.look.pitch = .1; p.car = null; this.sound.seat(null); if (this.race) this.endRace('Race abandoned');
+      const w = this.walker, s = Math.sin(c.h), k = Math.cos(c.h); for (const q of [1, -1]) { const o = (c.t.W / 2 + .75) * q; w.x = c.x + k * o; w.z = c.z - s * o; if (!this.world.col.blocked(w.x, groundHeight(w.x, w.z) + 1, w.z, .3)) break; } w.h = c.h; w.y = groundHeight(w.x, w.z); w.v = 0; w.vy = 0; w.root.visible = true; this.look.yaw = wrap(c.h + this.look.yaw); this.look.pitch = .1; p.car = null; this.sound.seat(null); if (this.race) this.endRace('Race abandoned');
   }
   // Sit on something, or lean in to a telescope. rise() ends either.
   sit(s) { this.walker.sit(s); s.thing.busy[s.i] = true; this.sound.burst(.05, 500, .12); this.keys.clear(); }
@@ -195,7 +195,7 @@ export class Game {
   recover(msg) {
     if (this.locked || this.sinking) return; this.rise(); this.talk.close(); if (this.police.wanted) { if (!msg) return this.on.toast('No repairs during a pursuit'); this.police.end(true); } msg ||= 'Back on the road';
     if (!this.p.car) return this.release(this.p.x, this.p.z, true); // on foot: your own car comes to you
-    if (!inCity(this.p.x, this.p.z) && !(Math.abs(this.p.x) < 345 && this.p.z > -274)) { const { e, s, dx, dz } = nearest(this.p.x, this.p.z), way = Math.sin(this.p.h) * dx + Math.cos(this.p.h) * dz < 0 ? -1 : 1, q = along2(e, way, clamp(way > 0 ? s : e.L - s, 16, Math.max(16, e.L - 16)), [0, 0, 0, 0, 0]), l = e.lane; this.placeAt(q[0] - q[4] * l, q[1] + q[3] * l, Math.atan2(q[3], q[4]), msg); this.p.car?.repair(); this.told = 'ok'; this.cracks.clear(); return; } // out of the grid: the nearest lane, the way you were going
+    if (!inCity(this.p.x, this.p.z) && !(Math.abs(this.p.x) < 345 && this.p.z > -274)) { const { e, s: s0, dx, dz } = nearest(this.p.x, this.p.z), s = e.bridge ? s0 < 106 ? 36 : e.L - 18 : s0 /* the bridge may be open: before the gates, never in between */, way = Math.sin(this.p.h) * dx + Math.cos(this.p.h) * dz < 0 ? -1 : 1, q = along2(e, way, clamp(way > 0 ? s : e.L - s, 16, Math.max(16, e.L - 16)), [0, 0, 0, 0, 0]), l = e.lane; this.placeAt(q[0] - q[4] * l, q[1] + q[3] * l, Math.atan2(q[3], q[4]), msg); this.p.car?.repair(); this.told = 'ok'; this.cracks.clear(); return; } // out of the grid: the nearest lane, the way you were going
     const i = clamp(Math.round((this.p.x + 288) / 72), 0, COLS), j = clamp(Math.round((this.p.z + 252) / 72), 0, ROWS); this.placeAt(nodeX(i) + 2.6, nodeZ(j) + (j ? -14 : 14), j ? Math.PI : 0, msg); this.p.car?.repair(); this.told = 'ok'; this.cracks.clear();
   }
   // Out of the sea on foot: back on dry land, and your car stays where you left it

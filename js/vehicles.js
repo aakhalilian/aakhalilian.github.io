@@ -297,7 +297,7 @@ export class Traffic {
     for (const v of this.cars) { if (on > want && v.mode === 'lane' && Math.hypot(v.x - player.x, v.z - player.z) > 120 && !this.seen(v.x, v.z, 330)) { this.park(v); on--; } else if (on < want && v.mode === 'off') { v.root.visible = true; this.place(v, player); on++; } }
   }
   seen() { return false; } // the game puts in a real answer
-  park(v) { v.repair(); Object.assign(v, { mode: 'off', x: 9999, z: 9999, y: -60, vx: 0, vz: 0, v: 0 }); v.root.visible = false; v.beamOn = false; }
+  park(v) { if (v.turn?.at?.lock === v) v.turn.at.lock = null; v.turn = null; v.repair(); Object.assign(v, { mode: 'off', x: 9999, z: 9999, y: -60, vx: 0, vz: 0, v: 0 }); v.root.visible = false; v.beamOn = false; }
   // Narrow lanes are for small vehicles
   fits(v, e) { return !e.quiet && (!e.estate || !v.t.twin && v.t.L < 6.2) && (!e.crooked); }
   lane(v, e) { return e.city ? v.t.lane || LANE : v.t.lane > 3 ? Math.min(v.t.lane, e.w - (e.w > 6 ? 2.9 : .9)) : e.w > 6 ? 2.3 : e.lane; /* parked cars take the rest */ }

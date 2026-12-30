@@ -2,7 +2,7 @@
 //   sun (lie on a towel or lounger), sit, read, walk the shore, paddle, look at the sea, chat, and play: volleyball, catch, football
 //   They come out by day and in good weather. After dark a few stay round a fire or stroll along the water.
 import * as THREE from '../lib/three.js';
-import { groundHeight } from './world.js';
+import { groundHeight, strand } from './world.js';
 import { someone, dress } from './figure.js';
 import { REST } from './people.js';
 import { seaLevel, depth } from './sea.js';
@@ -72,9 +72,9 @@ export class Beach {
   }
   open(c, i) { const s = c.spots[i]; return !c.busy[i] && !(s.thing && (s.thing.busy[0] || s.thing.knock?.gone)); }
   free(q) { if (!q.camp) return; const [c, i] = q.camp; c.busy[i] = null; const t = c.spots[i].thing; if (t) t.busy[0] = this.g.walker.seat?.thing === t; q.camp = null; }
-  shore(x, z) { x = clamp(x, -325, 325); if (Math.abs(x) < 15) x = x < 0 ? -15 : 15; if (x > 8 && x < 50 && z > 322) z = 316; return { x, z }; }
+  shore(x, z) { x = clamp(x, -325, 325); if (Math.abs(x) < 15) x = x < 0 ? -15 : 15; if (x > 8 && x < 50 && z > 322) z = 316; return { x, z: strand(x, z) }; }
   // Everyone in place at once, for the first look
-  settle() { const W = this.weather(); for (const q of this.p) { q.on = this.wants(q, W); if (q.post) Object.assign(q, { x: q.post.x, z: q.post.z, h: q.post.h || 0 }); else if (q.act === 'stroll') { if (!q.mate) { q.z = 307.5; } } else if (q.act !== 'play') { q.x = (R() < .5 ? -1 : 1) * (55 + R() * 260); q.z = 280 + R() * 22; this.choose(q); if (q.go) { q.x = q.go.x; q.z = q.go.z; q.h = q.go.h ?? R() * 6; if (q.act === 'rest') q.down = 1; } } } }
+  settle() { const W = this.weather(); for (const q of this.p) { q.on = this.wants(q, W); if (q.post) Object.assign(q, { x: q.post.x, z: q.post.z, h: q.post.h || 0 }); else if (q.act === 'stroll') { if (!q.mate) { q.z = strand(q.x, 307.5); } } else if (q.act !== 'play') { q.x = (R() < .5 ? -1 : 1) * (55 + R() * 260); q.z = strand(q.x, 280 + R() * 22); this.choose(q); if (q.go) { q.x = q.go.x; q.z = q.go.z; q.h = q.go.h ?? R() * 6; if (q.act === 'rest') q.down = 1; } } } }
 
   update(dt) {
     const g = this.g, p = g.p, live = p.z > BEACH.wake && p.z < 420; this.time += dt; this.draw = live; if (!live && this.time % 1 > dt) return; const W = this.weather(); this.count = 0; // from far away nobody can tell, so they only keep up with the clock
@@ -91,7 +91,7 @@ export class Beach {
     const g = this.g; q.ph += dt; q.pv = (q.pv || 0) + (q.v - (q.pv || 0)) * Math.min(1, dt * 7); if (!(q.hop > 0)) q.st += pace(q.pv, dt, q.size, q.walk); if (q.swing > 0) q.swing -= dt; const c = g.p.car;
     if (c && q.hop <= 0 && c.speed > 3.5 && !q.post?.y) { // nobody can reach the lifeguard up there
       const dx = q.x - c.x, dz = q.z - c.z, d = dx * dx + dz * dz; if (d < 30 + c.speed * 1.4 && dx * c.vx + dz * c.vz > 0 && Math.abs(-dx * Math.cos(c.h) + dz * Math.sin(c.h)) < 2.4) { q.hop = 1; const s = -dx * Math.cos(c.h) + dz * Math.sin(c.h) > 0 ? 1 : -1; q.jx = -Math.cos(c.h) * s * 2.6; q.jz = Math.sin(c.h) * s * 2.6; if (!q.post && !q.G) { this.free(q); q.act = 'idle'; q.go = null; q.left = 2 + R() * 2; } q.down = 0; g.police.minor(); } }
-    if (q.hop > 0) { q.hop -= dt * 1.15; q.x += q.jx * dt; if (!q.post) q.z = Math.min(314, q.z + q.jz * dt); q.y = groundHeight(q.x, q.z) + Math.sin(Math.max(0, q.hop) * Math.PI) * 2.5; return; }
+    if (q.hop > 0) { q.hop -= dt * 1.15; q.x += q.jx * dt; if (!q.post) q.z = Math.min(strand(q.x, 314), q.z + q.jz * dt); q.y = groundHeight(q.x, q.z) + Math.sin(Math.max(0, q.hop) * Math.PI) * 2.5; return; }
     const held = q.hold != null; q.busy = held || q.curious && q.act !== 'rest'; if (held) { q.says = q.says || 0; if (!q.down) q.h += wrap(q.hold - q.h) * Math.min(1, dt * 5.5); q.go2 = null; q.v = 0; this.level(q); return; }
     if (q.post && !q.post.y && !q.go && Math.hypot(q.x - q.post.x, q.z - q.post.z) > .2) q.go = { h: 0, ...q.post }; // jumped out of the way: back to work
     if (q.act === 'home' && !q.go) { q.dir ||= R() < .5 ? 1 : -1; if (Math.abs(q.x) > 315) q.dir = -Math.sign(q.x); q.go = { x: q.x + q.dir * (14 + R() * 14), z: 262 + q.order * 4 }; } // off along the boulevard until you look away
@@ -113,7 +113,7 @@ export class Beach {
       const s = Math.min(d, a.v0 * 1.9 * dt); if (d > .001) { q.x += dx / d * s; q.z += dz / d * s; } q.v += (s / dt - q.v) * Math.min(1, dt * 8); q.h += wrap((d > .6 ? Math.atan2(dx, dz) : a.h) - q.h) * Math.min(1, dt * 6); return;
     }
     const b = q.with; if (b?.on && b.beside && (b.hold != null || b.hop > 0 || Math.hypot(b.x - q.x, b.z - q.z) > 2.4)) { q.go = null; q.h += wrap(Math.atan2(b.x - q.x, b.z - q.z) - q.h) * Math.min(1, dt * 4); return; } // wait for them
-    q.dir ||= 1; q.says0 = Math.sin(this.time * .4 + q.order * 9); if (!q.both) { q.left -= dt; if (q.left <= 0) { q.act = 'idle'; q.go = null; q.left = 0; return; } } const ahead = q.x + q.dir * 6; if (Math.abs(ahead) > 326 || Math.abs(ahead) < 14) q.dir = -q.dir; q.go = { x: q.x + q.dir * 3, z: 307.3 + Math.sin(q.x * .05 + q.order * 6) * 1.1 };
+    q.dir ||= 1; q.says0 = Math.sin(this.time * .4 + q.order * 9); if (!q.both) { q.left -= dt; if (q.left <= 0) { q.act = 'idle'; q.go = null; q.left = 0; return; } } const ahead = q.x + q.dir * 6; if (Math.abs(ahead) > 326 || Math.abs(ahead) < 14) q.dir = -q.dir; q.go = { x: q.x + q.dir * 3, z: strand(q.x + q.dir * 3, 307.3 + Math.sin(q.x * .05 + q.order * 6) * 1.1) };
   }
 
   // A pool of firelight on the sand

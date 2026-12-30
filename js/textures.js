@@ -102,6 +102,13 @@ export function asphalt() {
   return tex(c);
 }
 
+// Two more kinds of road. brick: a tile is 4 metres. concrete: slabs for the steep streets, grooved so that tyres hold, a tile is 8 metres
+export function roadbed(kind) {
+  const S = 512, r = rng(21), [c, g] = canvas(S, S); if (kind === 'brick') { g.fillStyle = '#8d6a5a'; g.fillRect(0, 0, S, S); for (let y = 0; y < 24; y++) for (let x = -1; x < 12; x++) { const k = r(); g.fillStyle = `hsl(${9 + k * 9},${40 + r() * 12}%,${41 + r() * 12}%)`; g.fillRect((x + (y % 2) / 2) * S / 12 + 1.5, y * S / 24 + 1.5, S / 12 - 3, S / 24 - 3); } return tex(c); }
+  g.fillStyle = '#a19d93'; g.fillRect(0, 0, S, S); for (let i = 0; i < 15000; i++) { const v = 130 + r() * 60; g.fillStyle = `rgba(${v},${v - 2},${v - 8},.35)`; g.fillRect(r() * S, r() * S, 2, 2); }
+  for (let y = 0; y < S; y += 16) { g.fillStyle = 'rgba(70,68,64,.16)'; g.fillRect(0, y, S, 4); } for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(60,58,54,${.05 + r() * .07})`; g.beginPath(); g.ellipse(r() * S, r() * S, 16 + r() * 40, 30 + r() * 70, 0, 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(60,58,54,.6)'; for (const y of [0, 256]) g.fillRect(0, y, S, 4); for (const x of [0, 192, 384]) g.fillRect(x, 0, 3, S); return tex(c);
+}
 export function paving() {
   const S = 256, r = rng(9), [c, g] = canvas(S, S);
   for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {

@@ -11,6 +11,7 @@ import { Streets } from './streets.js';
 import { Lots } from './lots.js';
 import { Harbor } from './harbor.js';
 import { Estates } from './estates.js';
+import { Gardens } from './gardens.js';
 import { landHeight, makeLand, EDGES, inHarbor, inEstates, street as landStreet, hit, COASTS, FIELDS, FLOORS, stream } from './land.js';
 
 export const PITCH = 72, HALF = 8, COLS = 8, ROWS = 7, X0 = -288, Z0 = -252;
@@ -37,6 +38,7 @@ function rampHeight(x, z) {
 
 // The beach bends back to the walls at both ends, so the bay is round and not square
 const bend = x => { const u = Math.max(0, Math.min(1, (Math.abs(x) - 264) / 80)); return 1 - Math.sqrt(1 - u * u); }, shore = (x, z) => { const t = bend(x), w = 25 - 22 * t; return -(z - 285 + 24 * t) * 1.55 / w; }; // 0 where the sand starts to fall, see also sea.js
+export const strand = (x, z) => { const t = bend(x); return z < 276 ? z : 285 - 24 * t + (z - 285) * (25 - 22 * t) / 25; }; // the place out here that is as deep as z is in the middle of the beach
 export function groundHeight(x, z) {
   if (inRect(x, z, PIER) || inRect(x, z, WHEEL_DECK)) return KERB;
   const land = landHeight(x, z); if (land !== null) return land;
@@ -198,7 +200,7 @@ export class World {
   }
   // Built in small steps, so the page keeps answering while the city goes up
   async build(breathe) {
-    this.D = {}; this.LOTS = LOTS; this.surveyHarbor(); this.surveyEstates(); makeLand(); PAVED.push((x, z, y) => { if (inHarbor(x, z)) { if (y < -.4) return 'wood'; if (z > 228 || Math.hypot(x + 629, z + 140) < 6.4) return 'hard'; const F = FIELDS.harbor, i = Math.round((x - F.x0) / 2), j = Math.round((z - F.z0) / 2); return z > -300 && F.near[j * F.nx + i] < 8.5 ? 'hard' : FLOORS.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.at(x, z) !== null) ? 'hard' : null; } return inEstates(x, z) && FLOORS.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.at(x, z) !== null) ? 'hard' : null; }); await breathe(); this.ground(); this.roads(); await breathe(); this.streets(); await breathe();
+    this.D = {}; this.LOTS = LOTS; this.surveyHarbor(); this.surveyEstates(); makeLand(); PAVED.push((x, z, y) => { if (inHarbor(x, z)) { if (y < -.4) return 'wood'; if (z > 228 || Math.hypot(x + 629, z + 140) < 6.4) return 'hard'; const F = FIELDS.harbor, i = Math.round((x - F.x0) / 2), j = Math.round((z - F.z0) / 2); return z > -300 && F.near[j * F.nx + i] < 17 ? 'hard' : FLOORS.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.at(x, z) !== null) ? 'hard' : null; } return inEstates(x, z) && FLOORS.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.at(x, z) !== null) ? 'hard' : null; }); await breathe(); this.ground(); this.roads(); await breathe(); this.streets(); await breathe();
     for (let i = 0; i < COLS; i++) { for (let j = 0; j < ROWS; j++) this.block(i, j); await breathe(); }
     for (const step of [this.beach, this.promenade, this.docks, this.hills, this.ramps, this.strings, this.harbor, this.estates, this.poolWater]) { step.call(this); await breathe(); } await this.finish(breathe);
     for (const step of [this.plants, this.lampposts, this.makeProps, this.launch, this.pier]) { await breathe(); step.call(this); } nightlife(this); this.bridge.finish(); await breathe();
@@ -396,7 +398,7 @@ export class World {
     // Camps: an umbrella with towels or loungers beside it. People move in by themselves, see beach.js
     this.camps = []; const q0 = T.rng(515), clear = (x, z) => Math.abs(x) > 52 && ![-230, -140, 90, 190].some(t => Math.abs(x - t) < 7 && z > 283) && !(Math.abs(x + 96) < 14 && z < 285) && Math.hypot(x + 64, z - 281) > 8 && !(Math.abs(x - 128) < 13 && z > 283) && ![[66, 292], [-70, 293], [-196, 294], [262, 293]].some(([a, b]) => Math.hypot(x - a, z - b) < 9.5) && !this.camps.some(c => Math.hypot(c.x - x, c.z - z) < 6.6);
     for (let k = 0; k < 900 && this.camps.length < 54; k++) {
-      const x = (q0() < .66 ? 150 : 322) * (q0() * 2 - 1), z = 279.5 + q0() * 24; if (!clear(x, z)) continue; const a = (q0() - .5) * .7, s = Math.sin(a), c = Math.cos(a), spots = [], at2 = (l, f) => [x + c * l + s * f, z - s * l + c * f];
+      const x = (q0() < .66 ? 150 : 322) * (q0() * 2 - 1), z = strand(x, 279.5 + q0() * 24); if (!clear(x, z)) continue; const a = (q0() - .5) * .7, s = Math.sin(a), c = Math.cos(a), spots = [], at2 = (l, f) => [x + c * l + s * f, z - s * l + c * f];
       this.props.push({ t: 'para' + ((q0() * 4) | 0), x, z, a: q0() * 6 }); for (const e of q0() < .7 ? [-1, 1] : [1]) { const [px, pz] = at2(e * 1.25, .25), lounger = q0() < .5; spots.push({ x: px, z: pz, h: a, lounger }); if (lounger) this.props.push({ t: 'lounger', x: px, z: pz, a }); else { this.towel(px, pz, a, q0); this.seats.push({ kind: 'towel', x: px, y: groundHeight(px, pz), z: pz, a }); } }
       if (q0() < .6) { const [px, pz] = at2(.1, -.95); this.props.push({ t: 'cooler', x: px, z: pz, a: a + .3 }); } if (q0() < .25) { const [px, pz] = at2(2.5, -.5); this.props.push({ t: 'surf' + ((q0() * 2) | 0), x: px, z: pz, a: a + q0() }); } this.camps.push({ x, z, spots });
     }
@@ -531,7 +533,7 @@ export class World {
     leaves.onBeforeCompile = s => { inner(s); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;'); }; // both sides of a leaf share the crown's shading
     this.instanced(tree.mesh(bark).geometry, bark, this.trees, put); const crown = this.instanced(N.leafyCrown(), leaves, this.trees, put), c = new THREE.Color(); this.trees.forEach((t, i) => crown.setColorAt(i, c.setHSL(.2 + r() * .1, .28, .62 + r() * .14).multiplyScalar(1.35)));
     const pm = weatherproof(std(), { sway: 1 }); this.instanced(palm.mesh(pm).geometry, pm, this.palms, put);
-    for (const t of this.trees) if (!t.y || t.wild || t.street) this.col.round(t.x, t.z, .3 * Math.max(1, t.s), (t.y || 0) + 6); for (const t of this.palms) this.col.round(t.x, t.z, .32);
+    for (const t of this.trees) if (!t.y || t.wild || t.street) this.col.round(t.x, t.z, .3 * Math.max(1, t.s), (t.y || 0) + 6); for (const t of this.palms) this.col.round(t.x, t.z, .32, (t.y || 0) + 6);
     const flat = N.growMap(groundHeight, (x, z) => Math.abs(x + 322) < 5 && Math.abs(z + 40) < 9 || (z < -256 || Math.abs(x) > 296) && landStreet(x, z, 1.6) || hilly(x, z) && (inHarbor(x, z) && z > -372 || LOTS.some(l => l(x, z)))); this.meadow = new N.Meadow(this.scene, flat, surface);
   }
 
@@ -670,4 +672,4 @@ export class World {
     return Object.assign(M, { canvas: c });
   }
 }
-Object.assign(World.prototype, City, Streets, Lots, Harbor, Estates, { Builder });
+Object.assign(World.prototype, City, Streets, Lots, Gardens, Harbor, Estates, { Builder });

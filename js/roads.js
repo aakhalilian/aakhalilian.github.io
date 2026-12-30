@@ -44,7 +44,7 @@ function wander(x, z, to, spot) {
   const A = nearest(x, z), T = spot ? { e: nearest(to.x, to.z).e } : null, B = T ? nearest(to.x, to.z) : null, goal = B ? null : closest(to.x, to.z), N = NET.nodes.length, far = wander.far ||= new Float64Array(N), via = wander.via ||= new Array(N), done = wander.done ||= new Uint8Array(N); far.fill(1e9); done.fill(0); via.fill(null);
   if (B) { far[B.e.a.no] = B.s; far[B.e.b.no] = B.e.L - B.s; } else far[goal.no] = 0;
   for (;;) { let n = -1, d = 1e9; for (let i = 0; i < N; i++) if (!done[i] && far[i] < d) { d = far[i]; n = i; } if (n < 0 || done[A.e.a.no] && done[A.e.b.no]) break; done[n] = 1; for (const a of NET.nodes[n].arms) { const m = a.way > 0 ? a.e.b : a.e.a, c = d + a.e.L * (a.e.crooked ? 1.5 : 1); if (c < far[m.no]) { far[m.no] = c; via[m.no] = a; } } }
-  const out = [[x, z], [A.x, A.z]], toA = A.s + far[A.e.a.no], toB = A.e.L - A.s + far[A.e.b.no];
+  const out = Math.hypot(A.x - x, A.z - z) < 3 ? [[x, z]] : [[x, z], [A.x, A.z]] /* already on the road: straight on, not to its middle first */, toA = A.s + far[A.e.a.no], toB = A.e.L - A.s + far[A.e.b.no];
   if (B && B.e === A.e && Math.abs(A.s - B.s) <= Math.min(toA, toB)) piece(A.e, A.s, B.s, out);
   else { let n = toA < toB ? A.e.a : A.e.b; piece(A.e, A.s, n === A.e.a ? 0 : A.e.L, out); for (let k = 0; k < 60; k++) { const v = via[n.no]; if (!v) break; piece(v.e, v.way > 0 ? v.e.L : 0, v.way > 0 ? 0 : v.e.L, out); n = v.way > 0 ? v.e.a : v.e.b; } if (B) piece(B.e, n === B.e.a ? 0 : B.e.L, B.s, out); }
   out.push([to.x, to.z]); return trim(out);

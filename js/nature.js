@@ -17,8 +17,11 @@ function shaped(x, z) {
   let h = wild(x, z); const c = trackX(z), d = Math.abs(x - c); if (z > -575 && d < 16) h += (wild(c, z) - h) * S(16, 4, d);
   const m = Math.hypot(x - MILL.x, z - MILL.z); if (m < 24) h += (wild(MILL.x, MILL.z) - h) * S(24, 9, m); return h;
 }
+// The middle of the canal. West of it is Upstream Harbor, east of it the city and these hills, which leave it room to flow
+export const stream = z => z > -274 ? -394 : -394 - 212 * S(-268, -470, z) - 24 * S(-470, -640, z);
+const bank = (x, z) => Math.max(-4.5, -4.5 + (x - stream(z) - 11) * .5);
 const G = 6, GX = -700, GZ = -904, NX = 221, NZ = 106, grid = new Float32Array(NX * NZ); // same grid for the mesh, the physics and the grass
-for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) grid[j * NX + i] = shaped(GX + i * G, GZ + j * G);
+for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = GX + i * G, z = GZ + j * G; grid[j * NX + i] = z > -660 ? Math.min(shaped(x, z), bank(x, z)) : shaped(x, z); }
 export function hillHeight(x, z) {
   const u = Math.max(0, Math.min(NX - 1.001, (x - GX) / G)), v = Math.max(0, Math.min(NZ - 1.001, (z - GZ) / G)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * NX + i;
   const p = grid[k], q = grid[k + 1], r = grid[k + NX], s = grid[k + NX + 1]; return a + b < 1 ? p + (q - p) * a + (r - p) * b : s + (r - s) * (1 - a) + (q - s) * (1 - b); // matches the mesh triangles

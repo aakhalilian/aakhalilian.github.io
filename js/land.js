@@ -1,11 +1,10 @@
 // The land across The Mainstream and behind the Greenfield: where the coast runs, how high the hills are and where the streets go.
 // Only numbers live here, nothing is drawn. The meshes, the physics, traffic, the police and the map all read the same ones.
-import { hillHeight } from './nature.js';
+import { hillHeight, stream } from './nature.js';
 
 const S = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const KERB = .15, DEEP = -7;
-// The middle of the canal. West of it is Upstream Harbor, east of it the city and the Greenfield
-export const stream = z => z > -274 ? -394 : -394 - 212 * S(-268, -470, z) - 24 * S(-470, -640, z);
+export { stream };
 
 /* ---------- coast ---------- */
 // Points round the shore, clockwise from the bridge. The third number: 0 is a quay wall, anything else how many metres the ground takes to come up out of the water
@@ -52,7 +51,7 @@ const HILL = { w: 6.2, walk: 3.2, lane: 2.6, cross: true }, LANE = { w: 4.3, wal
 const crooked = [0, 1, 2, 3].flatMap(k => [[-766 - k * 18, -160 + (k % 2 ? 10.5 : -10.5)]]);
 const PLAN = [
   // Avenues, from the canal to the marina
-  ['a1', 'a2', [], HILL, 'Mainstream Dr'], ['a2', 'a3', [], HILL, 'Mainstream Dr'], ['a3', 'a4', [], HILL, 'Mainstream Dr'], ['a4', 'a5', [], HILL, 'Mainstream Dr'], ['a5', 'a6', [], HILL, 'Mainstream Dr'], ['a6', 'a7', [[-476, -286, 5], [-510, -316, 8]], HILL, 'Mainstream Dr'],
+  ['a1', 'a2', [], HILL, 'Mainstream Dr'], ['a2', 'a3', [], HILL, 'Mainstream Dr'], ['a3', 'a4', [], HILL, 'Mainstream Dr'], ['a4', 'a5', [], HILL, 'Mainstream Dr'], ['a5', 'a6', [], HILL, 'Mainstream Dr'], ['a6', 'a7', [[-476, -286, 5], [-510, -316, 8]], { ...HILL, wall: true }, 'Mainstream Dr'] /* wall: a drop to the water on its right */,
   ['b1', 'b2', [], HILL, 'Cherry Pick Ave'], ['b3', 'b4', [], HILL, 'Cherry Pick Ave'], ['b4', 'b5', [], HILL, 'Cherry Pick Ave'], ['b5', 'b6', [], HILL, 'Cherry Pick Ave'], ['b6', 'a7', [], HILL, 'Cherry Pick Ave'],
   ['c1', 'c2', [], HILL, 'Stack Ave'], ['c2', 'c3', [], HILL, 'Stack Ave'], ['c3', 'c4', [], HILL, 'Stack Ave'], ['c4', 'c5', [], HILL, 'Stack Ave'], ['c5', 'c6', [], HILL, 'Stack Ave'], ['c6', 'c7', [], HILL, 'Stack Ave'],
   ['d1', 'd2', [], HILL, 'Overflow Ave'], ['d2', 'd3', [], HILL, 'Overflow Ave'], ['d3', 'd4', [], HILL, 'Overflow Ave'], ['d4', 'd5', [], HILL, 'Overflow Ave'], ['d5', 'd6', [], HILL, 'Overflow Ave'], ['d6', 'd7', [], HILL, 'Overflow Ave'],
@@ -135,7 +134,7 @@ export function street(x, z, extra = 0) {
 
 /* ---------- the ground itself ---------- */
 // Pieces of ground that must be flat, filled in by harbor.js and estates.js before the land is made: { x, z, w, d, a (angle), y, soft }
-export const PADS = [];
+export const PADS = [], LOW = []; // LOW: points the ground may not rise above, [x, z, y]
 const G = 2, field = (x0, z0, x1, z1) => { const nx = Math.round((x1 - x0) / G) + 1, nz = Math.round((z1 - z0) / G) + 1; return { x0, z0, x1, z1, nx, nz, h: new Float32Array(nx * nz) }; };
 export const FIELDS = { harbor: field(-970, -640, -440, 240), estates: field(110, -610, 680, -180) };
 function shape(F, line, base) {
@@ -149,7 +148,7 @@ function shape(F, line, base) {
   }
   // Streets, then flat ground for buildings
   const gap = new Float32Array(N).fill(1e9), level = (k, y, d) => { if (d < gap[k]) { gap[k] = d; h[k] = y; held[k] = 1; } };
-  for (const e of EDGES) for (let i = 0; i < e.n - 1; i++) { const ax = e.x[i], az = e.z[i], dx = e.x[i + 1] - ax, dz = e.z[i + 1] - az, W = e.w + e.walk + 2.6; if (e.bridge && ax < -430) continue; if (Math.max(ax, ax + dx) < x0 - W || Math.min(ax, ax + dx) > F.x1 + W || az < z0 - W || az > F.z1 + W) continue; spread(ax + dx / 2, az + dz / 2, W + 2.5, (k, X, Z) => { const q = clamp(((X - ax) * dx + (Z - az) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(X - ax - dx * q, Z - az - dz * q); if (d < W && land[k]) level(k, mix(e.h[i], e.h[i + 1], q) - .08, d - e.w - e.walk); }); }
+  for (const e of EDGES) for (let i = 0; i < e.n - 1; i++) { const ax = e.x[i], az = e.z[i], dx = e.x[i + 1] - ax, dz = e.z[i + 1] - az, W = e.w + e.walk + 2.6; if (e.bridge && ax < -430) continue; if (Math.max(ax, ax + dx) < x0 - W || Math.min(ax, ax + dx) > F.x1 + W || az < z0 - W || az > F.z1 + W) continue; spread(ax + dx / 2, az + dz / 2, W + 2.5, (k, X, Z) => { const q = clamp(((X - ax) * dx + (Z - az) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(X - ax - dx * q, Z - az - dz * q); if (d < (e.wall && (Z - az) * dx - (X - ax) * dz > 0 ? e.w + e.walk - 2.9 : W) && land[k]) level(k, mix(e.h[i], e.h[i + 1], q) - .08, d - e.w - e.walk); }); }
   for (const k in NODES) { const n = NODES[k], R = n.end ? n.end + 4 : 0; if (R) spread(n.x, n.z, R, (q, X, Z) => { const d = Math.hypot(X - n.x, Z - n.z); if (d < R) level(q, n.h - .08, d - n.end - 1.7); }); }
   for (const p of PADS) { const s = Math.sin(p.a || 0), c = Math.cos(p.a || 0), R = Math.hypot(p.w, p.d) / 2 + 3; if (p.x < x0 - R || p.x > F.x1 + R || p.z < z0 - R || p.z > F.z1 + R) continue; spread(p.x, p.z, R, (k, X, Z) => { const dx = X - p.x, dz = Z - p.z, l = Math.abs(dx * c - dz * s) - p.w / 2, f = Math.abs(dx * s + dz * c) - p.d / 2, d = Math.max(l, f); if (d < 1.5 && land[k]) level(k, p.y - .06, 2.7 + Math.max(0, d)); }); }
   // Along a quay the ground is level with the street behind it, and where the city begins it is level with the city
@@ -160,7 +159,10 @@ function shape(F, line, base) {
   // Everything in between settles into a smooth slope, like cloth pinned down by the streets
   const free = []; for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) { const k = j * nx + i; if (!held[k]) free.push(k); }
   for (let t = 0; t < 70; t++) { const w = t < 60 ? 1.75 : 1; for (const k of free) h[k] += w * (((h[k - 1] + h[k + 1] + h[k - nx] + h[k + nx]) * .25 * .985 + want[k] * .015) - h[k]); }
-  F.land = land; F.near = near;
+  // The ground must stay below every road and drive, also where a bend folds back above itself
+  const dip = (x, z, y) => { if (x < x0 || z < z0 || x >= F.x1 || z >= F.z1) return; const o = read(F, x, z) - y; if (o <= 0) return; const k = ((z - z0) / G | 0) * nx + ((x - x0) / G | 0); for (const i of [k, k + 1, k + nx, k + nx + 1]) h[i] -= o; }, q = [0, 0, 0, 0, 0];
+  for (const e of EDGES) if (!e.bridge) for (let s = 0; s <= e.L; s += .8) { on(e, s, q); const W = e.w + e.walk + .4; for (let l = -W; l <= W; l += .8) dip(q[0] - q[4] * l, q[1] + q[3] * l, q[2] - .07); } for (const [x, z, y] of LOW) dip(x, z, y);
+  F.land = land; F.near = near; F.wide = wide;
 }
 let made = false;
 export function makeLand() { if (made) return; made = true; shape(FIELDS.harbor, COASTS.harbor, harborBase); shape(FIELDS.estates, COASTS.estates, estateBase); }
