@@ -3,7 +3,8 @@ import * as THREE from '../lib/three.js';
 import { groundHeight, nodeX, nodeZ, COLS, ROWS, EDGE, onPier, hilly, footing } from './world.js';
 import { NET, along2, stopAt, startAt, nearest, inCity, cityNode } from './roads.js';
 import { surface } from './sky.js';
-import { TYPES, paintFor, model, rider, truckArt, vanArt, busSign, pedalParts, PEDAL } from './models.js';
+import { TYPES, paintFor, model, rider, driver, pit, truckArt, vanArt, busSign, pedalParts, PEDAL } from './models.js';
+import { doored } from './hinge.js';
 import { glassTexture, breakGlass, GLASS_V, GLASS_M, GLASS_F } from './glass.js';
 import { CLASSES, CLASS_OF, NITRO, DAMAGE } from './tuning.js';
 
@@ -59,8 +60,9 @@ export class Vehicle {
     const slots = t.bike ? [[0, 1], [0, 0]] : g.hubs.map((_, i) => [i % 2 ? -1 : 1, i < 2 ? 1 : 0]);
     if (t.bike) { // bikes lean and steer, so they are ordinary meshes
       add(g.paint, paintMaterial(t, null, this.color), true); add(g.trim, M.trim, true); add(g.head, M.head, false); add(g.tail, this.tailMat = new THREE.MeshBasicMaterial({ color: '#5a0f0c' }), false);
-      this.riders = [add(rider(type, false), M.trim, true), add(rider(type, true), M.trim, true)]; this.riders.forEach(r => { r.visible = false; }); this.fork = new THREE.Group(); this.body.add(this.fork); const f = new THREE.Mesh(g.fork, M.trim); f.position.z = -t.wb[1]; this.fork.position.z = t.wb[1]; this.fork.add(f); if (t.p.pedal) this.makePedals(M.trim);
+      this.rider = add(rider(type), M.trim, true); this.rider.visible = false; this.fork = new THREE.Group(); this.body.add(this.fork); const f = new THREE.Mesh(g.fork, M.trim); f.position.z = -t.wb[1]; this.fork.position.z = t.wb[1]; this.fork.add(f); if (t.p.pedal) this.makePedals(M.trim);
     }
+    if (t.open) { const P = pit(t); this.driver = add(driver(), M.trim, true); this.driver.position.set(.34 * (P.w / .615 - 1), P.y, P.z); this.driver.visible = false; }
     this.wheels = slots.map(([sx, f], i) => { const p = new THREE.Group(), w = t.bike ? new THREE.Mesh(g.wheel, M.trim) : new THREE.Object3D(); w.castShadow = true; p.position.set(g.hubs[i][0], g.hubs[i][1], t.bike && f ? 0 : g.hubs[i][2]); p.add(w); const k = g.hubs[i][3] || 1; p.scale.setScalar(k); (t.bike ? f ? this.fork : this.body : this.root).add(p); return { p, w, k, front: !!f && !t.bike }; });
     const n = Math.max(2, Math.ceil(t.L / (t.W * .95))), rad = this.rad = t.bike ? .3 : t.W / 2 + .03; /* the ends of a handlebar are forgiven */ this.circles = Array.from({ length: n }, (_, i) => (t.L / 2 - rad) * (1 - 2 * i / (n - 1))); // collision shape: a row of circles
     scene.add(this.root); this.sync(0);
@@ -182,13 +184,14 @@ export class Vehicle {
   sync(dt) {
     const s = Math.sin(this.h), c = Math.cos(this.h), L = this.t.L / 2, gf = groundHeight(this.x + s * L * .7, this.z + c * L * .7), gb = groundHeight(this.x - s * L * .7, this.z - c * L * .7);
     const slope = this.air ? THREE.MathUtils.clamp(-this.vy * .03, -.3, .3) : Math.abs(gf - gb) < Math.max(2, L * .7) && gb > -5 && gf > -5 ? -Math.atan2(gf - gb, L * 1.4) : 0, k = Math.min(1, dt * 9 || 1);
-    const p = this.t.p, bike = this.t.bike, ride = this.mode === 'player' || this.mode === 'lane'; this.pitch += (slope - this.pitch) * k;
+    const p = this.t.p, bike = this.t.bike; this.pitch += (slope - this.pitch) * k;
     // The body sits on springs: it dives, squats and rolls, and soft ones keep swinging for a moment
     const spring = (at, v, to) => { this[v] = (this[v] || 0) + ((to - this[at]) * p.spring * p.spring - 1.25 * p.spring * (this[v] || 0)) * Math.min(dt, .03); this[at] += this[v] * Math.min(dt, .03); };
     this.lean ||= 0; spring('lean', 'leanV', clamp(-(this.acc || 0) * .0022 * p.dive, -.05 * p.dive, .06 * p.dive));
     if (!bike) spring('roll', 'rollV', clamp(this.yaw * this.forward * -.0034 * p.roll, -.08 * p.roll, .08 * p.roll));
-    else { const want = this.mode === 'player' ? this.tip + (this.shake || 0) + (this.speed < .3 ? .13 : 0) : this.mode === 'lane' ? clamp((this.steer || 0) * (this.v || 0) * .13, -.42, .42) : .2; this.roll += (want - this.roll) * Math.min(1, dt * (this.mode === 'player' && this.speed > .3 ? 22 : 7) || 1); }
-    if (this.riders) { this.riders[0].visible = this.mode === 'lane'; this.riders[1].visible = this.mode === 'player'; this.fork.rotation.y = -(this.steer + (this.mode === 'player' ? this.shake || 0 : 0) * 1.5) * .8; if (this.pedals) this.turnPedals(dt, ride); }
+    else { const want = this.upright !== undefined ? this.upright /* held upright while you get on, see door.js */ : this.mode === 'player' ? this.tip + (this.shake || 0) + (this.speed < .3 ? .13 : 0) : this.mode === 'lane' ? clamp((this.steer || 0) * (this.v || 0) * .13, -.42, .42) : .2; this.roll += (want - this.roll) * Math.min(1, dt * (this.mode === 'player' && this.speed > .3 ? 22 : 7) || 1); }
+    if (this.driver) this.driver.visible = this.mode === 'lane' || (this.mode === 'loose' || this.mode === 'race') && !this.empty && !this.spot;
+    if (this.rider) { this.rider.visible = this.mode === 'lane'; this.fork.rotation.y = -(this.steer + (this.mode === 'player' ? this.shake || 0 : 0) * 1.5) * .8; if (this.pedals) this.turnPedals(dt); }
     this.bounce = (this.bounce || 0) * Math.exp(-dt * 7);
     this.root.position.set(this.x, this.y, this.z); this.root.rotation.set(this.pitch, this.h, 0); this.body.rotation.set(this.lean, 0, this.roll); this.body.position.y = -this.bounce + (bike ? Math.abs(this.lean) * (this.t.wb[1] - this.t.wb[0]) / 2 : 0); // a wheel in the air lifts the whole bike
     this.spin += this.forward / this.t.r * dt; for (const w of this.wheels) { w.w.rotation.x = this.spin / w.k; if (w.front) w.p.rotation.y = -this.steer; }
@@ -197,18 +200,18 @@ export class Vehicle {
 
   makePedals(mat) {
     const g = pedalParts(), add = (geo, to) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; to.add(m); return m; }, crank = add(g.crank, this.body); crank.position.set(0, PEDAL.y, PEDAL.z);
-    this.pedals = { crank, legs: g.legs.map(l => { const o = new THREE.Group(); o.visible = false; this.body.add(o); return { o, side: [1, -1].map(s => ({ s, thigh: add(l.thigh, o), shin: add(l.shin, o), shoe: add(l.shoe, o) })) }; }) };
+    const o = new THREE.Group(), l = g.leg; o.visible = false; this.body.add(o); this.pedals = { crank, legs: o, side: [1, -1].map(s => ({ s, thigh: add(l.thigh, o), shin: add(l.shin, o), shoe: add(l.shoe, o) })) };
   }
   // Feet follow the pedals, knees fold to suit
-  turnPedals(dt, ride) {
-    const { crank, legs } = this.pedals, P = PEDAL; if (this.mode === 'lane') { this.crank += (this.v > .3 ? .5 + this.v * .13 : 0) * 6.283 * dt; this.effort = .4; } crank.rotation.x = this.crank; legs[0].o.visible = this.mode === 'lane'; legs[1].o.visible = this.mode === 'player'; if (!ride) return;
-    const stand = this.mode === 'player' && this.speed < .3, bob = Math.sin(this.crank) * .05 * (this.effort || 0), who = this.riders[this.mode === 'player' ? 1 : 0]; who.rotation.z = bob;
-    for (const { s, thigh, shin, shoe } of legs[this.mode === 'player' ? 1 : 0].side) {
-      const down = stand && s < 0, fx = down ? -.3 : s * (P.x + .01), fy = down ? .1 : P.y + Math.cos(this.crank) * P.arm * s + .1, fz = down ? -.06 : P.z + Math.sin(this.crank) * P.arm * s - .03, hx = s * .1 - bob * .5, [hy, hz] = P.hip; // standing still: one foot on the road
+  turnPedals(dt) {
+    const { crank, legs, side } = this.pedals, P = PEDAL; if (this.mode === 'lane') { this.crank += (this.v > .3 ? .5 + this.v * .13 : 0) * 6.283 * dt; this.effort = .4; } crank.rotation.x = this.crank; legs.visible = this.mode === 'lane'; if (!legs.visible) return;
+    const bob = Math.sin(this.crank) * .05 * (this.effort || 0); this.rider.rotation.z = bob;
+    for (const { s, thigh, shin, shoe } of side) {
+      const fx = s * (P.x + .01), fy = P.y + Math.cos(this.crank) * P.arm * s + .1, fz = P.z + Math.sin(this.crank) * P.arm * s - .03, hx = s * .1 - bob * .5, [hy, hz] = P.hip;
       const dx = fx - hx, dy = fy - hy, dz = fz - hz, d = Math.min(Math.hypot(dx, dy, dz), P.thigh + P.shin - .004), a = Math.acos(clamp((P.thigh * P.thigh + d * d - P.shin * P.shin) / (2 * P.thigh * d), -1, 1));
       const l = Math.hypot(dx, dy, dz), ux = dx / l, uy = dy / l, uz = dz / l, n = Math.hypot(uy, uz) || 1, kx = 0, ky = uz / n, kz = -uy / n; // the knee bends forwards
       const tx = ux * Math.cos(a) + kx, ty = uy * Math.cos(a) + ky * Math.sin(a), tz = uz * Math.cos(a) + kz * Math.sin(a), nx = hx + tx * P.thigh, ny = hy + ty * P.thigh, nz = hz + tz * P.thigh;
-      thigh.position.set(hx, hy, hz); thigh.quaternion.setFromUnitVectors(UP, DIR.set(tx, ty, tz).normalize()); shin.position.set(nx, ny, nz); shin.quaternion.setFromUnitVectors(UP, DIR.set(fx - nx, fy - ny, fz - nz).normalize()); shoe.position.set(fx, fy - .05, fz + .03); shoe.rotation.x = down ? 0 : Math.sin(this.crank) * s * .25;
+      thigh.position.set(hx, hy, hz); thigh.quaternion.setFromUnitVectors(UP, DIR.set(tx, ty, tz).normalize()); shin.position.set(nx, ny, nz); shin.quaternion.setFromUnitVectors(UP, DIR.set(fx - nx, fy - ny, fz - nz).normalize()); shoe.position.set(fx, fy - .05, fz + .03); shoe.rotation.x = Math.sin(this.crank) * s * .25;
     }
   }
 }
@@ -239,15 +242,21 @@ export class Fleet {
   dents(cap) { return [0, 1, 2].map(() => new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage)); }
   own(g, hits) { const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); hits.forEach((h, i) => o.setAttribute('hit' + 'ABC'[i], h)); return o; }
   make(geo, mat, cap, cast) { const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.visible = false; m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); return m; }
-  batch(type, lo, sore) {
-    const k = type + lo + (sore ? 'x' : ''); if (this.b[k]) return this.b[k]; const g = model(type, lo), t = g.t, x = +sore, cap = sore ? 32 : [48, 90, 200][lo], mats = (this[type] ||= [])[x] ||= paintMaterial(t, g.panels, '#fff', sore), hits = sore ? this.dents(cap) : null, own = q => sore ? this.own(q, hits) : q, lampGeo = this.own(g.lamp, hits || []); lampGeo.setAttribute('lit', new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage));
+  // part: a piece of an open car (hinge.js) instead of a whole one
+  batch(type, lo, sore, part) {
+    const k = (part ? part.id : type + lo) + (sore ? 'x' : ''); if (this.b[k]) return this.b[k]; const whole = model(type, lo), g = part || whole, t = whole.t, x = +sore, cap = part ? 4 : sore ? 32 : [48, 90, 200][lo], mats = (this[type] ||= [])[x] ||= paintMaterial(t, whole.panels, '#fff', sore), hits = sore ? this.dents(cap) : null, own = q => sore ? this.own(q, hits) : q, lampGeo = g.lamp && this.own(g.lamp, hits || []); lampGeo?.setAttribute('lit', new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage));
     const glass = sore ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage) : null, restGeo = own(g.rest); if (sore) restGeo.setAttribute('glass', glass);
-    const B = this.b[k] = { n: 0, cap, hits, glass, body: this.make(own(g.body), mats, cap, true), rest: this.make(restGeo, this.rest[x], cap, !lo), lamp: this.make(lampGeo, this.lamp[x], cap, false), wheel: lo || t.bike ? null : this.make(g.wheel, materials().trim, cap * g.hubs.length, true), per: g.hubs.length }; B.body.setColorAt(0, new THREE.Color(1, 1, 1)); return B;
+    const B = this.b[k] = { n: 0, cap, hits, glass, body: this.make(own(g.body), mats, cap, true), rest: this.make(restGeo, this.rest[x], cap, !lo), lamp: lampGeo ? this.make(lampGeo, this.lamp[x], cap, false) : null, wheel: lo || t.bike || !g.wheel ? null : this.make(g.wheel, materials().trim, cap * g.hubs.length, true), per: g.hubs?.length }; B.body.setColorAt(0, new THREE.Color(1, 1, 1)); return B;
   }
-  put(type, lo, matrix, color, tail, on, wheels, dents, glass) {
-    let B = this.batch(type, lo, !!dents); if (dents && B.n >= B.cap) B = this.batch(type, lo, false); if (B.n >= B.cap) return; const n = B.n++; B.body.setMatrixAt(n, matrix); B.rest.setMatrixAt(n, matrix); B.lamp.setMatrixAt(n, matrix); B.body.setColorAt(n, color); B.lamp.geometry.attributes.lit.setXY(n, tail, on);
+  put(type, lo, matrix, color, tail, on, wheels, dents, glass, part) {
+    let B = this.batch(type, lo, !!dents, part); if (dents && B.n >= B.cap) B = this.batch(type, lo, false, part); if (B.n >= B.cap) return; const n = B.n++; B.body.setMatrixAt(n, matrix); B.rest.setMatrixAt(n, matrix); B.body.setColorAt(n, color); if (B.lamp) { B.lamp.setMatrixAt(n, matrix); B.lamp.geometry.attributes.lit.setXY(n, tail, on); }
     if (B.hits) for (let i = 0; i < 3; i++) { const d = dents[i]; if (d) B.hits[i].setXYZW(n, d.x, d.z, d.k, d.a); else B.hits[i].setXYZW(n, 0, 0, 0, 0); } if (B.glass) B.glass.setXYZW(n, ...(glass || [0, 0, 0, 0]));
     if (B.wheel && wheels) wheels.forEach((w, i) => B.wheel.setMatrixAt(n * B.per + i, w.w ? w.w.matrixWorld : w));
+  }
+  // A car with a door open: the shell, and each door on its hinge
+  ajar(v) {
+    const D = doored(v.type, v.door.side); if (!D) return false; const on = v.mode === 'parked' ? 0 : 1; this.put(v.type, 0, v.body.matrixWorld, v.color, v.tail, on, v.wheels, v.dents, v.glass, D.shell);
+    const a = v.door.a, k = a * a * (3 - 2 * a) * v.door.max; for (const l of D.leaves) { l.set(k, this.m); this.put(v.type, 0, this.m.premultiply(v.body.matrixWorld), v.color, 0, 0, null, v.dents, v.glass, l); } return true;
   }
   // The dark patch where a car meets the road
   ground(m, t) { if (this.dark >= 420) return; this.m.copy(m).scale(this.size.set(t.W * (t.bike ? 1.1 : 1.36), 1, t.L * 1.14)); this.shade.setMatrixAt(this.dark++, this.m); }
@@ -256,24 +265,24 @@ export class Fleet {
     for (const v of vehicles) {
       if (v.mode === 'off' || !v.root.visible) continue; const d = Math.hypot(v.x - cam.x, v.z - cam.z, v.y - cam.y); if (d > FAR || !sight.sees(v.x, v.y + 1, v.z, v.t.L / 2 + (v.beamOn ? 15 : 1.6))) continue; // headlights reach well ahead of the car
       if (v.beamOn && beams < 160) { this.m.copy(v.root.matrixWorld).multiply(Fleet.fwd.makeTranslation(0, 0, v.t.L / 2)); if (v.t.bike) this.m.scale(Fleet.slim); this.beams.setMatrixAt(beams++, this.m); }
-      v.root.updateMatrixWorld(true); if (!v.air && d < 120) this.ground(v.root.matrixWorld, v.t); if (v.t.bike) continue; this.put(v.type, level(d), v.body.matrixWorld, v.color, v.tail, v.mode === 'parked' ? 0 : 1, v.wheels, v.dents, v.glass);
+      v.root.updateMatrixWorld(true); if (!v.air && d < 120) this.ground(v.root.matrixWorld, v.t); if (v.t.bike || v.door && level(d) === 0 && this.ajar(v)) continue; this.put(v.type, level(d), v.body.matrixWorld, v.color, v.tail, v.mode === 'parked' ? 0 : 1, v.wheels, v.dents, v.glass);
     }
     lot?.each(cam.x, cam.z, 210, s => { if (s.v || s.gone) return; const d = Math.hypot(s.x - cam.x, s.z - cam.z, cam.y); if (d > 210 || !sight.sees(s.x, s.y + 1, s.z, TYPES[s.type].L / 2 + 1.6)) return; if (d < 120) this.ground(s.m, TYPES[s.type]); this.put(s.type, level(d), s.m, s.color, .4 - L * .3, 0, s.wheels ||= model(s.type).hubs.map(h => new THREE.Matrix4().makeTranslation(...h).premultiply(s.m))); });
     const send = (m, n, k = 1) => { m.count = n * k; m.visible = n > 0; if (!n) return; const a = m.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, n * k * 16); a.needsUpdate = true; if (m.instanceColor) { m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, n * 3); m.instanceColor.needsUpdate = true; } };
-    for (const k in this.b) { const B = this.b[k]; if (B.n && B.hits) for (const a of [...B.hits, B.glass]) { a.clearUpdateRanges(); a.addUpdateRange(0, B.n * 4); a.needsUpdate = true; } send(B.body, B.n); send(B.rest, B.n); send(B.lamp, B.n); if (B.wheel) send(B.wheel, B.n, B.per); if (B.n) { const l = B.lamp.geometry.attributes.lit; l.clearUpdateRanges(); l.addUpdateRange(0, B.n * 2); l.needsUpdate = true; } } send(this.beams, beams); send(this.shade, this.dark);
+    for (const k in this.b) { const B = this.b[k]; if (B.n && B.hits) for (const a of [...B.hits, B.glass]) { a.clearUpdateRanges(); a.addUpdateRange(0, B.n * 4); a.needsUpdate = true; } send(B.body, B.n); send(B.rest, B.n); if (B.lamp) send(B.lamp, B.n); if (B.wheel) send(B.wheel, B.n, B.per); if (B.n && B.lamp) { const l = B.lamp.geometry.attributes.lit; l.clearUpdateRanges(); l.addUpdateRange(0, B.n * 2); l.needsUpdate = true; } } send(this.beams, beams); send(this.shade, this.dark);
   }
 }
 Fleet.fwd = new THREE.Matrix4(); Fleet.slim = new THREE.Vector3(.55, 1, 1);
 
 /* ---------- parked cars ---------- */
 // Parked cars are only a position and a colour until something comes close; then they become real, drivable vehicles.
-const MIX = { crossover: 12, suv: 11, bigsuv: 4, sedan: 11, hatch: 7, wagon: 4, minivan: 4, pickup: 5, ev: 7, coupe: 1, muscle: 2, roadster: 2, offroad: 4, micro: 5, classic: 1.2, van: 4, cab: 2 };
+const MIX = { crossover: 12, suv: 11, bigsuv: 4, sedan: 11, hatch: 7, wagon: 4, minivan: 4, pickup: 5, ev: 7, coupe: 1, muscle: 2, roadster: 2, cabrio: 1.5, cascade: 2, offroad: 4, micro: 5, classic: 1.2, van: 4, cab: 2 };
 const draw = (mix, r) => { let k = r() * Object.values(mix).reduce((a, b) => a + b, 0); for (const t in mix) if ((k -= mix[t]) < 0) return t; return 'sedan'; };
 export class Lot {
   constructor(spots, r, keep) {
     this.map = new Map(); this.all = []; const e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
     for (const p of spots) {
-      const type = p.own ? p.own.car : p.bike ? draw({ bicycle: 5, scooter: 4, moto: 2 }, r) : draw(p.zone === 'port' ? { van: 6, pickup: 5, suv: 3, sedan: 3, parcel: 0 } : p.zone === 'heights' ? { ...MIX, minivan: 9, bigsuv: 7, cab: 0 } : p.zone === 'beach' ? { ...MIX, roadster: 7, offroad: 7, micro: 8, classic: 4, muscle: 4 } : MIX, r), t = TYPES[type];
+      const type = p.own ? p.own.car : p.bike ? draw({ bicycle: 5, scooter: 4, moto: 2 }, r) : draw(p.zone === 'port' ? { van: 6, pickup: 5, suv: 3, sedan: 3, parcel: 0 } : p.zone === 'heights' ? { ...MIX, minivan: 9, bigsuv: 7, cabrio: 6, cab: 0 } : p.zone === 'beach' ? { ...MIX, roadster: 6, cabrio: 4, cascade: 6, offroad: 7, micro: 8, classic: 4, muscle: 4 } : MIX, r), t = TYPES[type];
       const off = p.kerb ? .16 + r() * .14 + t.W / 2 : 0, x = p.x + p.dx * off, z = p.z + p.dz * off, h = p.h + (r() - .5) * (p.kerb ? .035 : .06) + (!p.kerb && !p.bike && !p.own && r() < .3 ? Math.PI : 0); if (!keep(x, z)) continue;
       const s = { type, x, z, h, y: groundHeight(x, z), color: new THREE.Color(p.own?.color || paintFor(type, r)), v: null, gone: false, own: p.own }; e.set(p.pitch || 0, h, t.bike ? .2 : 0); s.m = new THREE.Matrix4().compose(new THREE.Vector3(x, s.y, z), q.setFromEuler(e), one); this.all.push(s); const k = this.key(x, z); (this.map.get(k) || this.map.set(k, []).get(k)).push(s);
     }
@@ -290,7 +299,7 @@ export class Lot {
 
 /* ---------- traffic ---------- */
 const right = (dx, dz) => [-dz, dx], LANE = 2.6, STOP = 11.6, spot5 = [0, 0, 0, 0, 0], spot6 = [0, 0, 0, 0, 0];
-const FLOW = { crossover: 9, suv: 9, bigsuv: 3, sedan: 9, cab: 8, hatch: 5, wagon: 3, minivan: 3, pickup: 4, crew: 3, ev: 7, coupe: 2, muscle: 2, roadster: 2, offroad: 3, micro: 4, classic: 1.5, police: 5, parcel: 3, icecream: 1, van: 3, box: 3, bus: 4, moto: 4, scooter: 4, bicycle: 5 };
+const FLOW = { crossover: 9, suv: 9, bigsuv: 3, sedan: 9, cab: 8, hatch: 5, wagon: 3, minivan: 3, pickup: 4, crew: 3, ev: 7, coupe: 2, muscle: 2, roadster: 2, cabrio: 1.5, cascade: 2, offroad: 3, micro: 4, classic: 1.5, police: 5, parcel: 3, icecream: 1, van: 3, box: 3, bus: 4, moto: 4, scooter: 4, bicycle: 5 };
 // Share of traffic on the road by hour: quiet nights, two rush hours, a busy day
 const HOURS = [[0, .3], [4.5, .16], [6.5, .6], [8, 1], [9.5, .88], [16, .9], [17.5, 1], [19.5, .7], [22, .52], [24, .3]];
 export const flow = h => { let i = 0; while (h > HOURS[i + 1][0]) i++; const [a, x] = HOURS[i], [b, y] = HOURS[i + 1]; return x + (y - x) * (h - a) / (b - a); };

@@ -32,12 +32,12 @@ export const CLASSES = {
 };
 export const CLASS_OF = {
   hatch: 'economy', micro: 'economy', sedan: 'sedan', cab: 'sedan', wagon: 'sedan', crossover: 'suv', minivan: 'suv', suv: 'suv', bigsuv: 'suv',
-  coupe: 'sport', roadster: 'sport', muscle: 'muscle', ev: 'electric', classic: 'classic', pickup: 'truck', crew: 'truck', offroad: 'truck', van: 'truck', parcel: 'truck', icecream: 'truck',
+  coupe: 'sport', roadster: 'sport', cabrio: 'sport', muscle: 'muscle', cascade: 'muscle', ev: 'electric', classic: 'classic', pickup: 'truck', crew: 'truck', offroad: 'truck', van: 'truck', parcel: 'truck', icecream: 'truck',
   rosso: 'super', wedge: 'super', royal: 'super', papaya: 'super', bugmobile: 'armour', box: 'heavy', bus: 'heavy', police: 'patrol', moto: 'motorcycle', scooter: 'scooter', bicycle: 'bicycle',
 };
 
 // Which cars have nitro, and how it behaves. full: seconds in a full tank, refill: seconds to fill it, wait: pause before it refills, again: how full before it lights up again
-export const NITRO = { cars: ['coupe', 'roadster', 'muscle', 'rosso', 'wedge', 'royal', 'papaya', 'bugmobile'], full: 3.4, refill: 9, wait: 1.3, again: .2, pow: 2, top: 1.28 };
+export const NITRO = { cars: ['coupe', 'roadster', 'cabrio', 'muscle', 'cascade', 'rosso', 'wedge', 'royal', 'papaya', 'bugmobile'], full: 3.4, refill: 9, wait: 1.3, again: .2, pow: 2, top: 1.28 };
 
 // Damage. A blow of strength 0 to 1 costs scale * blow ^ curve of a car's health (1 = as new); blows under least cost nothing.
 // Below critical the engine fades out over fade seconds, and the car rolls to a stop.
@@ -107,7 +107,7 @@ export const POLICE = {
 };
 
 // Street races. cars: who accepts, reach: how close you must pull up, gates: most checkpoints, skill: slowest and quickest drivers, rest: seconds before the same car races again
-export const STREET = { cars: ['coupe', 'roadster', 'muscle', 'ev'], reach: 12, gates: 10, skill: [.84, 1], rest: 90 };
+export const STREET = { cars: ['coupe', 'roadster', 'cabrio', 'muscle', 'cascade', 'ev'], reach: 12, gates: 10, skill: [.84, 1], rest: 90 };
 
 // Talking to people
 // reach: how close you need to be, leave: how far before the chat ends, memory: how many exchanges they remember, patience: seconds to wait for the language model before using a written answer
@@ -155,6 +155,13 @@ export const SCREEN = { from: .2, hold: [1, 1.7], reach: [.42, .85], strength: [
 
 // How people move. arms: how far they swing, sway: how much the hips go from side to side (1 is what is measured on real people)
 export const GAIT = { arms: 1, sway: 1 };
+
+// Bodies, see bodies.js. r: how wide people are (radius, metres), see: how far ahead they look for others to walk round, quick: how fast they step aside, aside: how far from their line at most,
+// feel: how fast you have to bump into them before they stagger (metres a second), far: people further away than this are left alone
+export const BODY = { r: .255, see: 2.6, quick: .95, aside: .95, feel: 1.1, far: 75 };
+
+// Getting out of the way, see dodge.js. nerve: how many seconds before it hits them people move, margin: how close beside its path is still too close (metres), calm: below this speed they only step aside, angry: how many shake a fist afterwards
+export const DODGE = { nerve: [.8, 1.25], margin: .7, calm: 3.5, angry: .35 };
 
 // Planes you can fly. stall: the slowest a wing still carries it (m/s), top: the fastest it goes level, push: how hard the engine pulls (m/s2), cruise: power when you let go of everything, spool: how fast the engine answers
 //   pitch, roll: how fast the nose and the wings follow (radians a second), steep: how steeply it climbs or dives, bank: how far it leans in a turn, agile: turns tighter than a real one, load: the most a wing takes, in times its weight, glide: how steeply it comes down while you hold the brakes
