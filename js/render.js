@@ -6,7 +6,9 @@
 //   4. bloom, colour grade, and a brush filter that gathers detail into dabs of paint
 import * as THREE from '../lib/three.js';
 import { SKY_GLSL } from './sky.js';
-import { PITCH, X0, Z0, COLS, ROWS } from './world.js';
+import { PITCH } from './world.js';
+// The whole map in blocks of the same size, not just the city: the harbor is to the west, the estates north-east
+const X0 = -936, Z0 = -684, COLS = 22, ROWS = 13;
 import { LOOK } from './tuning.js';
 
 const SLOTS = 26;
@@ -29,7 +31,7 @@ function dabs(R) {
     const e = Math.exp(-3.125 * (a * a + b * b)) / Math.max(w.reduce((m, v) => m + v), 1e-4); w.forEach((v, k) => { W[k] += w[k] = v * e; }); S.push([x, y, w]);
   }
   const n = v => v.toExponential(7), K = [...W.keys()]; return `vec3 c,d,r=vec3(0.); float t=0.; vec3 ${K.map(k => `m${k}=vec3(0.),s${k}=vec3(0.)`).join(',')};\n` + S.map(([x, y, w]) => `c=textureLodOffset(tL,vUv,0.,ivec2(${x},${y})).rgb; d=c*c;` + w.map((v, k) => v / W[k] > 1e-7 ? ` m${k}+=c*${n(v / W[k])}; s${k}+=d*${n(v / W[k])};` : '').join('')).join('\n')
-    + '\n' + K.map(k => `d=abs(s${k}-m${k}*m${k}); d.x=900.*(d.x+d.y+d.z); d.x*=d.x; d.x=1./(1.+d.x*d.x); r+=m${k}*d.x; t+=d.x;`).join('\n') + '\no=mix(src,r/max(t,1e-6),amt);';
+    + '\n' + K.map(k => `d=abs(s${k}-m${k}*m${k}); d.x=900.*(d.x+d.y+d.z); d.x*=d.x; d.x=1./(1.+d.x*d.x); r+=m${k}*d.x; t+=d.x;`).join('\n') + '\no=mix(src,r/max(t,1e-20),amt);';
 }
 
 // The graphics driver only finishes a shader the first time it is drawn into this kind of buffer, about a
@@ -103,7 +105,8 @@ export class Pipeline {
           float leave=min(edge.x,edge.y); if(best<leave||leave>700.||o.y+d.y*leave>130.) break;
           if(edge.x<edge.y){edge.x+=del.x;cell.x+=stp.x;}else{edge.y+=del.y;cell.y+=stp.y;}
         }
-        float gt=d.y<-.001?-o.y/d.y:1e9; vec3 col; vec3 n;
+        float gt=d.y<-.001?(abs(o.x)<345.&&o.z>-274.?-o.y:-min(o.y+1.5,5.))/d.y:1e9; // on the hills: street level is a little below you
+        vec3 col; vec3 n;
         if(gt<best&&gt<600.){col=vec3(.16,.17,.19);n=vec3(0.,1.,0.);best=gt;}
         else if(best<900.){
           vec3 h=o+d*best; float p=A.w; col=vec3(mod(p,64.),mod(floor(p/64.),64.),floor(p/4096.))/63.; n=face>.5&&face<1.5?vec3(0.,1.,0.):(face<.5?vec3(-sign(d.x),0.,0.):vec3(0.,0.,-sign(d.z)));
@@ -176,8 +179,8 @@ export class Pipeline {
   compile() { // must match the targets used in render()
     const jobs = [], r = this.r; for (const [m, t] of [[this.aoMat, this.ao], [this.litMat, this.lit], [this.beamMat, this.beams], [this.gradeMat, this.ldr], [this.paintMat, null]]) { this.quad.material = m; r.setRenderTarget(t); jobs.push(r.compileAsync(this.quadScene, this.quadCam)); } return jobs;
   }
-  async warm() {
-    const r = this.r, rest = () => new Promise(ok => setTimeout(ok, 24)); await rehearse(r, this.scene, this.cam, this.gb, rest);
+  async warm(known = false) {
+    const r = this.r, rest = () => new Promise(ok => setTimeout(ok, 24)); if (!known) await rehearse(r, this.scene, this.cam, this.gb, rest);
     this.prepare(1); for (const [m, t] of [[this.aoMat, this.ao], [this.litMat, this.lit], [this.beamMat, this.beams], [this.gradeMat, this.ldr]]) { this.pass(m, t); r.setRenderTarget(null); await rest(); } this.bloom.render(r, null, this.lit, 0, false); r.setRenderTarget(null); await rest();
   }
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.quadScene, this.quadCam); }

@@ -2,7 +2,7 @@
 //   sun (lie on a towel or lounger), sit, read, walk the shore, paddle, look at the sea, chat, and play: volleyball, catch, football
 //   They come out by day and in good weather. After dark a few stay round a fire or stroll along the water.
 import * as THREE from '../lib/three.js';
-import { groundHeight } from './world.js';
+import { groundHeight, strand } from './world.js';
 import { someone, dress } from './figure.js';
 import { REST } from './people.js';
 import { seaLevel, depth } from './sea.js';
@@ -72,9 +72,9 @@ export class Beach {
   }
   open(c, i) { const s = c.spots[i]; return !c.busy[i] && !(s.thing && (s.thing.busy[0] || s.thing.knock?.gone)); }
   free(q) { if (!q.camp) return; const [c, i] = q.camp; c.busy[i] = null; const t = c.spots[i].thing; if (t) t.busy[0] = this.g.walker.seat?.thing === t; q.camp = null; }
-  shore(x, z) { x = clamp(x, -325, 325); if (Math.abs(x) < 15) x = x < 0 ? -15 : 15; if (x > 8 && x < 50 && z > 322) z = 316; return { x, z }; }
+  shore(x, z) { x = clamp(x, -325, 325); if (Math.abs(x) < 15) x = x < 0 ? -15 : 15; if (x > 8 && x < 50 && z > 322) z = 316; return { x, z: strand(x, z) }; }
   // Everyone in place at once, for the first look
-  settle() { const W = this.weather(); for (const q of this.p) { q.on = this.wants(q, W); if (q.post) Object.assign(q, { x: q.post.x, z: q.post.z, h: q.post.h || 0 }); else if (q.act === 'stroll') { if (!q.mate) { q.z = 307.5; } } else if (q.act !== 'play') { q.x = (R() < .5 ? -1 : 1) * (55 + R() * 260); q.z = 280 + R() * 22; this.choose(q); if (q.go) { q.x = q.go.x; q.z = q.go.z; q.h = q.go.h ?? R() * 6; if (q.act === 'rest') q.down = 1; } } } }
+  settle() { const W = this.weather(); for (const q of this.p) { q.on = this.wants(q, W); if (q.post) Object.assign(q, { x: q.post.x, z: q.post.z, h: q.post.h || 0 }); else if (q.act === 'stroll') { if (!q.mate) { q.z = strand(q.x, 307.5); } } else if (q.act !== 'play') { q.x = (R() < .5 ? -1 : 1) * (55 + R() * 260); q.z = strand(q.x, 280 + R() * 22); this.choose(q); if (q.go) { q.x = q.go.x; q.z = q.go.z; q.h = q.go.h ?? R() * 6; if (q.act === 'rest') q.down = 1; } } } }
 
   update(dt) {
     const g = this.g, p = g.p, live = p.z > BEACH.wake && p.z < 420; this.time += dt; this.draw = live; if (!live && this.time % 1 > dt) return; const W = this.weather(); this.count = 0; // from far away nobody can tell, so they only keep up with the clock
@@ -88,10 +88,10 @@ export class Beach {
     if (live) { for (const G of this.games) this.play(G, dt); for (const b of this.balls) if (!b.game) this.roll(b, dt); }
   }
   person(q, dt) {
-    const g = this.g; q.ph += dt; q.pv = (q.pv || 0) + (q.v - (q.pv || 0)) * Math.min(1, dt * 7); if (!(q.hop > 0)) q.st += pace(q.pv, dt, q.size, q.walk); if (q.swing > 0) q.swing -= dt; const c = g.p.car;
+    const g = this.g; q.ph += dt; q.pv = (q.pv || 0) + (q.v - (q.pv || 0)) * Math.min(1, dt * 7); if (!(q.hop > 0)) q.st += pace(q.pv, dt, q.size, q.walk); if (q.swing > 0) q.swing -= dt; const c = g.p.car || g.p.boat;
     if (c && q.hop <= 0 && c.speed > 3.5 && !q.post?.y) { // nobody can reach the lifeguard up there
       const dx = q.x - c.x, dz = q.z - c.z, d = dx * dx + dz * dz; if (d < 30 + c.speed * 1.4 && dx * c.vx + dz * c.vz > 0 && Math.abs(-dx * Math.cos(c.h) + dz * Math.sin(c.h)) < 2.4) { q.hop = 1; const s = -dx * Math.cos(c.h) + dz * Math.sin(c.h) > 0 ? 1 : -1; q.jx = -Math.cos(c.h) * s * 2.6; q.jz = Math.sin(c.h) * s * 2.6; if (!q.post && !q.G) { this.free(q); q.act = 'idle'; q.go = null; q.left = 2 + R() * 2; } q.down = 0; g.police.minor(); } }
-    if (q.hop > 0) { q.hop -= dt * 1.15; q.x += q.jx * dt; if (!q.post) q.z = Math.min(314, q.z + q.jz * dt); q.y = groundHeight(q.x, q.z) + Math.sin(Math.max(0, q.hop) * Math.PI) * 2.5; return; }
+    if (q.hop > 0) { q.hop -= dt * 1.15; q.x += q.jx * dt; if (!q.post) q.z = Math.min(strand(q.x, 314), q.z + q.jz * dt); q.y = groundHeight(q.x, q.z) + Math.sin(Math.max(0, q.hop) * Math.PI) * 2.5; return; }
     const held = q.hold != null; q.busy = held || q.curious && q.act !== 'rest'; if (held) { q.says = q.says || 0; if (!q.down) q.h += wrap(q.hold - q.h) * Math.min(1, dt * 5.5); q.go2 = null; q.v = 0; this.level(q); return; }
     if (q.post && !q.post.y && !q.go && Math.hypot(q.x - q.post.x, q.z - q.post.z) > .2) q.go = { h: 0, ...q.post }; // jumped out of the way: back to work
     if (q.act === 'home' && !q.go) { q.dir ||= R() < .5 ? 1 : -1; if (Math.abs(q.x) > 315) q.dir = -Math.sign(q.x); q.go = { x: q.x + q.dir * (14 + R() * 14), z: 262 + q.order * 4 }; } // off along the boulevard until you look away
@@ -113,7 +113,7 @@ export class Beach {
       const s = Math.min(d, a.v0 * 1.9 * dt); if (d > .001) { q.x += dx / d * s; q.z += dz / d * s; } q.v += (s / dt - q.v) * Math.min(1, dt * 8); q.h += wrap((d > .6 ? Math.atan2(dx, dz) : a.h) - q.h) * Math.min(1, dt * 6); return;
     }
     const b = q.with; if (b?.on && b.beside && (b.hold != null || b.hop > 0 || Math.hypot(b.x - q.x, b.z - q.z) > 2.4)) { q.go = null; q.h += wrap(Math.atan2(b.x - q.x, b.z - q.z) - q.h) * Math.min(1, dt * 4); return; } // wait for them
-    q.dir ||= 1; q.says0 = Math.sin(this.time * .4 + q.order * 9); if (!q.both) { q.left -= dt; if (q.left <= 0) { q.act = 'idle'; q.go = null; q.left = 0; return; } } const ahead = q.x + q.dir * 6; if (Math.abs(ahead) > 326 || Math.abs(ahead) < 14) q.dir = -q.dir; q.go = { x: q.x + q.dir * 3, z: 307.3 + Math.sin(q.x * .05 + q.order * 6) * 1.1 };
+    q.dir ||= 1; q.says0 = Math.sin(this.time * .4 + q.order * 9); if (!q.both) { q.left -= dt; if (q.left <= 0) { q.act = 'idle'; q.go = null; q.left = 0; return; } } const ahead = q.x + q.dir * 6; if (Math.abs(ahead) > 326 || Math.abs(ahead) < 14) q.dir = -q.dir; q.go = { x: q.x + q.dir * 3, z: strand(q.x + q.dir * 3, 307.3 + Math.sin(q.x * .05 + q.order * 6) * 1.1) };
   }
 
   // A pool of firelight on the sand
@@ -123,7 +123,7 @@ export class Beach {
   put(near, far, eye, sight) {
     if (!this.draw) { this.mesh.visible = false; return; } this.mesh.visible = true; const o = this.o; o.scale.setScalar(1);
     for (const q of this.p) {
-      if (!q.on) continue; const dx = q.x - eye.x, dz = q.z - eye.z, d = Math.hypot(dx, dz); if (d > 240 || !sight.sees(q.x, q.y + 1, q.z, 2 + d * .12)) continue; const set = d < 26 && near[q.kind].n < 24 ? near : far, P = set[q.kind], k = q.down || 0, e = k * k * (3 - 2 * k), g = q.says > 0 ? Math.sin(q.ph * 5 + q.order * 9) * .16 : 0; o.position.set(q.x, q.y, q.z); o.rotation.set(0, q.h, 0, 'YXZ'); o.scale.setScalar(q.size); q.who.bend = q.lean; let a = walk(q.st, (q.pv || 0) / q.size, q.walk, this.time); const drop = a.drop * q.size; if (q.says > 0) { a[3] = -.32 + g; a[9] = -1.15 + g * 1.6; } if (!(q.hop > 0 || k > 0)) o.position.y += drop;
+      if (!q.on) continue; const dx = q.x - eye.x, dz = q.z - eye.z, d = Math.hypot(dx, dz); if (d > 240 || !sight.sees(q.x, q.y + 1, q.z, 2 + d * .12)) continue; const set = d < 26 && near[q.kind].n < (this.g.crowd.close ?? 24) ? near : far, P = set[q.kind], k = q.down || 0, e = k * k * (3 - 2 * k), g = q.says > 0 ? Math.sin(q.ph * 5 + q.order * 9) * .16 : 0; o.position.set(q.x, q.y, q.z); o.rotation.set(0, q.h, 0, 'YXZ'); o.scale.setScalar(q.size); q.who.bend = q.lean; let a = walk(q.st, (q.pv || 0) / q.size, q.walk, this.time); const drop = a.drop * q.size; if (q.says > 0) { a[3] = -.32 + g; a[9] = -1.15 + g * 1.6; } if (!(q.hop > 0 || k > 0)) o.position.y += drop;
       if (q.hop > 0) a = [-.7, .4, -2.3, -2.3, 1, .6]; else if (k > 0 && q.pose === 'back') { o.rotation.x = -Math.PI / 2 * e; o.position.y += .13 * e; o.position.x += Math.sin(q.h) * .82 * e * q.size; o.position.z += Math.cos(q.h) * .82 * e * q.size; const b = Math.sin(q.ph * 1.3) * .02; a = [-.02, -.5 * e, .12, -2.9 * e * (q.order > .5 ? 1 : 0) + .1, .03, 1.15 * e + b]; } else if (k > 0) { const r = REST[q.pose] || REST.floor, b = Math.sin(q.ph * 1.3) * .02; a = [r[0] * e, r[1] * e, (r[2] + b) * e, (q.says > 0 ? -.35 + g : r[3] - b) * e, r[4] * e, r[5] * e, 0, 0, -.2 + (r[7] + .2) * e, -.2 + ((q.says > 0 ? -1.2 + g : r[8]) + .2) * e, 0, 0, r[9] * e]; q.who.bend = r[6] * e; o.position.y -= (q.pose === 'floor' ? .8 : .42) * e * q.size; } else if (q.act === 'fire' && q.v < .1) { a = [-1.5, -1.42, -.7, q.says > 0 ? -.9 + g : -.6 + Math.sin(q.ph) * .05, 1.25, 1.1]; o.position.y -= .56 * q.size; } else if (q.swing > 0 && q.G) { const u = Math.sin(q.swing / .45 * Math.PI); if (q.G.kind === 'foot') a = [-1.0 * u, .3 * u, -.4 * u, .5 * u, .2, .2]; else if (q.G.kind === 'volley') a = [.1, -.1, -2.7 * u, -2.7 * u, .3 * u, .3 * u]; else a = [.2, -.3, -.1, -2.2 * u, .1, .1]; } else if (q.G?.held === q && q.G.kind !== 'foot') { a[2] = a[3] = -.75; a[8] = a[9] = -.95; a[10] = 0; } else if (q.G?.to === q && q.G.kind !== 'foot' && q.G.t < .55) { a[2] = a[3] = -1.6; a[8] = a[9] = -1; a[10] = 0; } else if (q.act === 'paddle' && q.wet > .05 && q.v < .2) { const u = Math.sin(q.ph * 3 + q.order * 9), j = q.order > .55 ? Math.max(0, u) : 0; o.position.y += j * .28; a = [-.15 * j, .1, -.5 - j * 1.6, -.5 - j * 1.6 + u * .2, .25 * j, .2]; } else if (q.act === 'guard') a = [.03, -.03, -.15, Math.sin(q.ph * .3) > .6 ? -2.15 : -.1, .03, .03]; else if (q.act === 'vendor' && q.v < .1) a = [.03, -.03, -.75 + Math.sin(q.ph * 1.7) * .12, -.75 + Math.cos(q.ph * 1.4) * .14, .03, .03];
       o.updateMatrix(); P.put(o.matrix, q.who, ...a);
     }

@@ -21,11 +21,12 @@ export const CLASSES = {
   heavy: { ...CAR, brake: 15, coast: 1.9, lock: .6, response: 4, turn: 3.4, slide: .75, density: 1.5, tough: 2.4, roll: 1.5, dive: 1.2, spring: 5, engine: 'diesel' },
   patrol: { ...CAR, brake: 34, response: 11, turn: 9, slide: .6, density: 1.2, tough: 2, roll: .9, dive: 1.1, spring: 12, engine: 'patrol' },
   // Two wheels: they turn by leaning.
-  //   lean  furthest lean     quick  how fast it tips over     bite  tyre force in a corner     wobble, steady  unsteadiness, and the speed where it is gone
-  motorcycle: { ...CAR, brake: 24, coast: 2.4, lock: .5, response: 7, turn: 11, slide: .6, density: 2.4, tough: .8, dive: 3.4, spring: 10, engine: 'bike', lean: .92, quick: 5.2, bite: 17, wobble: .035, steady: 4 },
-  scooter: { ...CAR, brake: 15, coast: 2, lock: .62, response: 8, turn: 11, slide: .7, density: 1.8, tough: .8, dive: 1.6, spring: 10, engine: 'scooter', lean: .7, quick: 6, bite: 14, wobble: .04, steady: 3.5 },
+  //   lean, bite  furthest lean, and tyre force in a corner: together the sharpest turn at speed     spin  the sharpest turn when slow
+  //   quick, free  how fast your hands turn in, and let go     tilt  how fast the lean follows     wobble, steady  unsteadiness, and the speed where it is gone
+  motorcycle: { ...CAR, brake: 24, coast: 2.4, lock: .5, turn: 16, slide: .6, density: 2.4, tough: .8, dive: 3.4, spring: 10, engine: 'bike', lean: .92, bite: 17, spin: 2, quick: 5, free: 9, tilt: 11, wobble: .035, steady: 4 },
+  scooter: { ...CAR, brake: 15, coast: 2, lock: .62, turn: 16, slide: .7, density: 1.8, tough: .8, dive: 1.6, spring: 10, engine: 'scooter', lean: .75, bite: 17, spin: 2, quick: 5.5, free: 9, tilt: 12, wobble: .04, steady: 3.5 },
   // Pedals: easy and sprint are [turns of the pedals a second, push, top speed]
-  bicycle: { ...CAR, brake: 7.5, lock: .72, response: 7, turn: 11, slide: .8, density: 1.7, tough: .8, dive: .6, spring: 10, engine: null, lean: .62, quick: 5, bite: 12, wobble: .085, steady: 3.6, pedal: { easy: [1.15, 3.1, 8.2], sprint: [1.95, 5.2, 13.5], roll: .42, air: .012 } },
+  bicycle: { ...CAR, brake: 7.5, lock: .72, turn: 16, slide: .8, density: 1.7, tough: .8, dive: .6, spring: 10, engine: null, lean: .66, bite: 14, spin: 2, quick: 5, free: 9, tilt: 11, wobble: .085, steady: 3.6, pedal: { easy: [1.15, 3.1, 8.2], sprint: [1.95, 5.2, 13.5], roll: .42, air: .012 } },
 };
 export const CLASS_OF = {
   hatch: 'economy', micro: 'economy', sedan: 'sedan', cab: 'sedan', wagon: 'sedan', crossover: 'suv', minivan: 'suv', suv: 'suv', bigsuv: 'suv',
@@ -53,8 +54,40 @@ export const ENGINES = {
   patrol: { cyl: 6, idle: 750, red: 6600, gears: 6, cut: 1300, rumble: .5, rasp: .2, gain: 1, harm: [1, .7, .4, .25, .12] },
   bike: { cyl: 4, idle: 1300, red: 13000, gears: 6, cut: 3200, rumble: .12, rasp: .3, gain: .8, harm: [1, .45, .55, .3, .3, .16, .12] },
   scooter: { cyl: 2, idle: 1600, red: 8200, gears: 1, cut: 1900, rumble: .1, rasp: .34, gain: .62, harm: [1, .3, .7, .25, .5, .2, .3] },
+  outboard: { cyl: 6, idle: 720, red: 5600, gears: 1, cut: 1100, rumble: .5, rasp: .24, gain: 1, harm: [1, .8, .45, .3, .18, .1] },
+  marine: { cyl: 6, idle: 480, red: 2100, gears: 1, cut: 560, rumble: .9, rasp: .2, gain: 1.05, harm: [1, .9, .5, .3, .15] },
+  auxiliary: { cyl: 3, idle: 620, red: 2600, gears: 1, cut: 640, rumble: .6, rasp: .16, gain: .8, harm: [1, .7, .4, .2, .1] },
+  propeller: { cyl: 4, idle: 720, red: 2700, gears: 1, cut: 900, rumble: .8, rasp: .42, gain: 1.15, harm: [1, .85, .6, .45, .3, .2, .14] },
+  turbine: { cyl: 10, idle: 1500, red: 5600, gears: 1, cut: 1500, rumble: .1, rasp: 1.5, gain: .5, harm: [1, .1, .22, .05, .08] },
   electric: { electric: true, gain: .5 },
 };
+
+// Boats you can ride. top: m/s, pow: push, turn: radians a second, answer: how quickly it starts turning, grip: how well it holds sideways, hands and throttle: how fast wheel and engine follow
+//   lift: how far the bow comes up, rise: how far it rises out of the water at speed, lean: into a turn (below 0: out of it), draft: how deep it goes, tall: the bridge has to open for it, planes: throws water behind it, roof: how high the camera looks from
+export const CRAFT = {
+  dinghy: { name: 'Micro Service', top: 11, pow: 4.6, turn: 1.3, answer: 3.8, grip: 1.6, hands: 6, throttle: 3.2, lift: .09, rise: .08, lean: .02, draft: .2, roof: 1.3, engine: 'outboard', planes: true },
+  sail: { name: 'Async Await', top: 9, pow: 1.7, turn: .46, answer: 1.2, grip: 2.4, hands: 2.6, throttle: 1.2, lift: .01, rise: 0, lean: -.03, draft: .8, roof: 4, engine: 'auxiliary', tall: true },
+  runabout: { name: 'Quick Commit', top: 24, pow: 8.5, turn: 1.15, answer: 3.4, grip: 1.7, hands: 6, throttle: 3.5, lift: .1, rise: .16, lean: .016, draft: .3, roof: 1.6, engine: 'outboard', planes: true },
+  cruiser: { name: 'Cabin Cache', top: 16.5, pow: 4.6, turn: .72, answer: 1.9, grip: 1.5, hands: 4, throttle: 1.8, lift: .06, rise: .12, lean: .009, draft: .55, roof: 3.9, engine: 'marine', tall: true, planes: true },
+  yacht: { name: 'Enterprise Edition', top: 14, pow: 2.7, turn: .42, answer: 1.1, grip: 1.3, hands: 2.6, throttle: 1.1, lift: .03, rise: .1, lean: .006, draft: .9, roof: 5.6, engine: 'marine', tall: true },
+  sloop: { name: 'Lazy Loader', top: 7.5, pow: 1.9, turn: .62, answer: 1.6, grip: 2.2, hands: 3, throttle: 1.6, lift: .015, rise: 0, lean: -.02, draft: .7, roof: 2.6, engine: 'auxiliary', tall: true },
+  yawl: { name: 'Long Poller', top: 8.5, pow: 1.7, turn: .48, answer: 1.3, grip: 2.2, hands: 2.6, throttle: 1.3, lift: .012, rise: 0, lean: -.02, draft: .8, roof: 3, engine: 'auxiliary', tall: true },
+};
+
+// Working boats: they sail and they are moored, but nobody hands you the wheel. inside: you can't see who steers
+CRAFT.trawler = { name: 'Catch Block', top: 9, pow: 1.6, turn: .42, answer: 1.1, grip: 1.6, hands: 2.4, throttle: 1, lift: .02, rise: 0, lean: -.01, draft: 1, roof: 4, engine: 'marine', tall: true, work: true, inside: true };
+CRAFT.tug = { ...CRAFT.trawler, name: 'Pull Request', top: 8, pow: 2.2, turn: .6 }; CRAFT.bus = { ...CRAFT.trawler, name: 'WebSocket Water Bus', top: 14, pow: 2.8, turn: .5, answer: 1.4, draft: .7, roof: 4.6 };
+// Life on the water. cruise: how much of its top speed a boat uses. about: how many should be near you. greet: how close you must come before they stop for you (metres), patience: for how long (seconds)
+// dock: people on each dock. wakes, long: how many wakes are drawn and how many pieces they have, reach: up to what distance
+export const AFLOAT = { cruise: .62, about: 9, greet: 9, patience: 40, dock: 4, wakes: 14, long: 18, reach: 260 };
+
+// The airport. taxi, land and lift: how fast a plane rolls to its place, comes down and leaves the ground (m/s). from: how far south it appears, touch: where the wheels come down
+// loud: how far off its engines are half as loud (metres). call: seconds between announcements in the terminal
+export const AIRPORT = { taxi: 10, land: 62, lift: 62, from: 2700, touch: 330, loud: 75, call: [32, 60] };
+
+// Breakpoint Bridge. angle: how far the two leaves open, leaf: how long each is, warn, gates and move: seconds for the bells, the gates and the leaves, call: how far off a boat asks for it to open,
+// from: how far away boats start, speed: how fast they go, every: seconds between boats
+export const BRIDGE = { angle: .62, leaf: 20, warn: 3, gates: 2.2, move: 6, call: 105, from: 620, speed: 6.5, every: [70, 130] };
 
 // Police. They only act on what a patrol car could really have seen.
 export const POLICE = {
@@ -65,6 +98,7 @@ export const POLICE = {
   tough: .8, resupply: 11, // how much of each blow counts against them, and how long until a wrecked cruiser is replaced
   ram: 34, back: 1.15, // from how far they line up a hit, and how long they fall back afterwards
   lose: 13, foot: 9, corner: 7.5, hold: 2.6, // seconds out of sight until they give up in a car and on foot; how close and how long to arrest someone on foot
+  ring: 85, // how far off they stop while you come down under a parachute
   busted: 3.4, // length of the arrest scene
 };
 
@@ -83,8 +117,20 @@ export const BEACH = { people: 104, lite: 30, rest: [35, 110], wake: 20, court: 
 export const STREETLIFE = {
   gain: 1, foot: 1, car: .24, open: .5, phones: .4,
   road: .5, crowd: .5, waves: .6, birds: .2, chatter: .5, gulls: .16, cars: .5, steps: .3, others: .11,
-  horn: [14, 46], siren: [80, 210], gull: [7, 24], chat: [5, 15], passing: 4, reach: 42,
+  horn: [14, 46], siren: [80, 210], clink: [.5, 2.6], toot: [22, 70], gull: [7, 24], chat: [5, 15], passing: 4, reach: 42,
 };
+
+// The graphics levels: Max, Medium and Fast, the three that G goes through, and Fast without shadows for machines that need even less.
+// fps: what the game aims for. limit: never draw more often than this (0: as often as the screen can; phones always stop at fps, to spare the battery)
+// side: the most pixels along the longer side of the picture (0: no limit). dpr, phone: the most pixels per point on sharp screens, on a computer and on a phone
+// floor: how far the picture may shrink when the machine can't keep up, before anything else changes. blades, flowers: share of the grass and flowers
+// view: how far you can see, in metres, before haze takes over (0: to the horizon). simple: plain balls for treetops
+export const LEVELS = [
+  { id: 'max', fps: 60, limit: 0, side: 0, dpr: 1.5, phone: 1.5, floor: .7, shadows: true, blades: 1, flowers: 1 },
+  { id: 'medium', fps: 60, limit: 0, side: 0, dpr: 1, phone: 1.25, floor: .7, shadows: true, blades: 30 / 52, flowers: 6 / 9 },
+  { id: 'fast', fps: 30, limit: 30, side: 768, dpr: 1, phone: 1, floor: .7, shadows: true, blades: 14 / 52, flowers: 3.5 / 9 },
+  { id: 'fast', fps: 30, limit: 30, side: 768, dpr: 1, phone: 1, floor: .55, shadows: false, blades: 0, flowers: 0, view: 240, simple: true },
+];
 
 // Extra looks on top of the painted picture. Each has four numbers, one per graphics level: ray traced, painted, fast, plain. 0 turns it off there.
 export const LOOK = {
@@ -105,3 +151,22 @@ export const SCREEN = { from: .2, hold: [1, 1.7], reach: [.42, .85], strength: [
 
 // How people move. arms: how far they swing, sway: how much the hips go from side to side (1 is what is measured on real people)
 export const GAIT = { arms: 1, sway: 1 };
+
+// Planes you can fly. stall: the slowest a wing still carries it (m/s), top: the fastest it goes level, push: how hard the engine pulls (m/s2), cruise: power when you let go of everything, spool: how fast the engine answers
+//   pitch, roll: how fast the nose and the wings follow (radians a second), steep: how steeply it climbs or dives, bank: how far it leans in a turn, agile: turns tighter than a real one, load: the most a wing takes, in times its weight, glide: how steeply it comes down while you hold the brakes
+//   hard: the hardest touchdown it survives (m/s), eye: the pilot, forward and up, gear: the wheels go up in the air
+export const WINGS = {
+  trainer: { name: 'Hello World', stall: 20, top: 62, push: 5.6, cruise: .5, spool: .8, pitch: .62, roll: 3.2, steep: .85, bank: .95, agile: 1.75, load: 3.6, glide: .16, hard: 7, eye: [.6, 1.84], engine: 'propeller' },
+  suite: { name: 'Private Repo', stall: 33, top: 112, push: 9, cruise: .42, spool: .55, pitch: .42, roll: 2.6, steep: .8, bank: 1, agile: 2, load: 3.2, glide: .13, hard: 6.6, eye: [9.9, 2.4], engine: 'turbine', gear: true },
+  hopper: { name: 'Edge Hopper', stall: 35, top: 98, push: 7, cruise: .46, spool: .42, pitch: .33, roll: 1.9, steep: .65, bank: .85, agile: 1.9, load: 2.6, glide: .11, hard: 6.4, eye: [13.9, 2.7], engine: 'turbine', gear: true },
+};
+// top: as high as planes go. x, n, s: how far out, before the autopilot turns you back. scrape: up to this speed a bump is only a bump. brake, back: on the ground, and how fast it pushes back
+export const AIR = { top: 420, x: 1500, n: -1050, s: 1350, scrape: 7, brake: 8, back: 2.6 };
+// The two fighter jets after a stolen plane. alarm: seconds the siren howls before the stars come, shock: how long the cockpit shouts after a hit, sink: it shouts again when you fall faster than this (m/s). over: how high you must be, from: how far behind you they appear, gap: seconds between their three warnings, back: how far behind you they shoot from (m), close: how fast they catch up (m/s), low: under this height they hold their fire, stay: seconds they circle after you are down
+//   waves: missiles at once, wave after wave. The first and the last wave: speed faster than you (m/s), turn: compared with the best your plane can do, rest: seconds in between. lead: how far the last one thinks ahead, lock: seconds of warning, cue: seconds before the first ones arrive that you are told to turn
+export const RAPTORS = { alarm: 3, shock: 10, sink: 8, over: 12, from: 650, gap: 6, back: 135, close: 130, low: 14, stay: 5, waves: [1, 1, 1, 1, 2, 2], speed: [42, 74], turn: [.5, 1.24], rest: [5, 2.4], lead: .8, lock: 1.9, cue: 1.5 };
+// Jumping. least: how high a plane must be, floor: below this the parachute no longer opens, fall: free fall speed (m/s), track, drift: how far you can move sideways while falling, and how quickly
+// go, sink: gliding with hands off, dive, slow: the same leaning forward and with both handles down, turn: radians a second, soft: a landing slower than this is a good one
+// What you hear up there. gain: how loud the air is, phones: the same with headphones on. street: how high above the street the city is fully there, and from where on you hear none of it (m)
+export const FALLING = { gain: 3.3, phones: .55, street: [6, 32] };
+export const CHUTE = { least: 26, floor: 5, fall: 52, track: 16, drift: .9, go: 10.5, sink: 3.5, dive: [15, 7.5], slow: [5, 2.3], turn: 1.05, soft: 2.7 };

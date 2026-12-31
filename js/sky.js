@@ -22,6 +22,19 @@ SC.shadowmap_pars_fragment = SC.shadowmap_pars_fragment.replace('vSunShadowWorld
 SC.lights_physical_pars_fragment = SC.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;',
   'vec3 irradiance = mix( dotNL, smoothstep( .0, .42, dotNL ) * ( .66 + .34 * dotNL ), .8 ) * directLight.color;');
 
+// Without shadows (the lowest level, for machines that draw with the processor) light is worked out the short way: sun, sky and a hint of shine.
+const plain = (chunk, short = '') => { SC[chunk] = `#if defined(USE_SHADOWMAP) || defined(PHYSICAL) || !defined(STANDARD)\n${SC[chunk]}\n#else\n${short}\n#endif`; };
+plain('lights_physical_fragment'); plain('lights_fragment_maps'); plain('lights_fragment_end');
+plain('lights_fragment_begin', `{ IncidentLight l; vec3 sky=vec3(0.); float shine=1.-roughnessFactor; shine*=shine;
+  #if NUM_HEMI_LIGHTS > 0
+    sky=getHemisphereLightIrradiance(hemisphereLights[0],normal); reflectedLight.indirectSpecular+=hemisphereLights[0].skyColor*shine*(.06+.3*metalnessFactor)*pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
+  #endif
+  reflectedLight.indirectDiffuse+=(sky*1.4+ambientLightColor)*RECIPROCAL_PI*diffuseColor.rgb;
+  #if NUM_SUN_LIGHTS > 0
+    getSunLightInfo(sunLights[0],l); float d=max(dot(normal,l.direction),0.); reflectedLight.directDiffuse+=l.color*smoothstep(0.,.42,d)*(.66+.34*d)*RECIPROCAL_PI*diffuseColor.rgb;
+  #endif
+}`);
+
 const C = h => new THREE.Color(h);
 
 // Keyed by the sine of the sun's height: night -> twilight -> sunset -> morning -> noon
@@ -42,6 +55,8 @@ export const WEATHER = {
   fog: { label: 'Fog', cloud: .7, rain: 0, snow: 0, fog: .0125, wind: .1, dim: .42 },
   snow: { label: 'Snow', cloud: .85, rain: 0, snow: 1, fog: .0050, wind: .35, dim: .5 },
 };
+// Two roofs that keep rain and snow out. uDry: x from, x to, z from, z to. uDryY: height of the roof in its middle, where that is, and how it curves up
+const DRY = 'uniform vec4 uDry[2]; uniform vec3 uDryY[2]; float open(vec3 p){for(int i=0;i<2;i++){vec4 d=uDry[i]; float k=(p.x-uDryY[i].y)*uDryY[i].z; if(p.x>d.x&&p.x<d.y&&p.z>d.z&&p.z<d.w&&p.y<uDryY[i].x+k*k)return 0.;} return 1.;}';
 export const WEATHER_ORDER = ['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'];
 const PHASES = [['Dawn', 6.4], ['Noon', 12], ['Sunset', 17.6], ['Night', 22]];
 
@@ -100,7 +115,7 @@ export function weatherproof(mat, { puddles = 0, sway = 0, extra = '', head = ''
         vWP=(modelMatrix*wp0).xyz; vWN=normalize(mat3(modelMatrix)*wn0);
         #include <project_vertex>`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uWet,uSnow;${NOISE}${head}${puddles ? RINGS : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uWet,uSnow;${NOISE}\n#ifndef USE_SHADOWMAP\n#define fbm vnoise\n#endif\n${head}${puddles ? RINGS : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float up=smoothstep(.55,.9,vWN.y); float wash=fbm(vWP.xz*.11+vWP.y*.17); diffuseColor.rgb*=mix(vec3(.80,.86,.96),vec3(1.12,1.08,1.0),wash);
         ${extra}
@@ -179,12 +194,12 @@ export class Sky {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('end', new THREE.BufferAttribute(end, 1));
-    this.rainU = { uTime: surface.uTime, uCam: { value: new THREE.Vector3() }, uWind: surface.uWind, uFall: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uCol: { value: C('#fff') } };
+    this.rainU = { uTime: surface.uTime, uCam: { value: new THREE.Vector3() }, uWind: surface.uWind, uFall: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uCol: { value: C('#fff') }, uDry: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uDryY: { value: [new THREE.Vector3(), new THREE.Vector3()] } };
     this.rain = new THREE.LineSegments(g, new THREE.ShaderMaterial({
       uniforms: this.rainU, transparent: true, depthWrite: false,
-      vertexShader: `attribute float end; uniform float uWind; uniform vec3 uCam,uFall; varying float vA;
+      vertexShader: `${DRY} attribute float end; uniform float uWind; uniform vec3 uCam,uFall; varying float vA;
         void main(){vec3 B=vec3(50.,28.,50.), v=vec3(uWind*5.,-30.,uWind*2.);
-        vec3 r=mod(position+uFall-uCam,B)-B*.5; r-=v*end*.022; vA=(1.-end)*smoothstep(25.,12.,length(r.xz));
+        vec3 r=mod(position+uFall-uCam,B)-B*.5; r-=v*end*.022; vA=(1.-end)*smoothstep(25.,12.,length(r.xz))*open(uCam+r);
         gl_Position=projectionMatrix*viewMatrix*vec4(uCam+r,1.);}`,
       fragmentShader: '#include <clipping_planes_pars_fragment>\nvarying float vA; uniform float uAmt; uniform vec3 uCol; void main(){gl_FragColor=vec4(uCol,vA*uAmt*.5); gG=vec4(0.);}',
     }));
@@ -198,9 +213,9 @@ export class Sky {
     this.snowU = { ...this.rainU, uFall: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uPx: { value: 1 } };
     this.flakes = new THREE.Points(g, new THREE.ShaderMaterial({
       uniforms: this.snowU, transparent: true, depthWrite: false,
-      vertexShader: `uniform float uTime,uPx; uniform vec3 uCam,uFall; varying float vA;
+      vertexShader: `${DRY} uniform float uTime,uPx; uniform vec3 uCam,uFall; varying float vA;
         void main(){vec3 B=vec3(60.,30.,60.); vec3 p=position+uFall+vec3(sin(uTime+position.y*3.),0.,cos(uTime*.8+position.x*3.))*.5;
-        vec3 r=mod(p-uCam,B)-B*.5; vec4 mv=viewMatrix*vec4(uCam+r,1.); vA=smoothstep(30.,16.,length(r))*smoothstep(.5,2.5,-mv.z);
+        vec3 r=mod(p-uCam,B)-B*.5; vec4 mv=viewMatrix*vec4(uCam+r,1.); vA=smoothstep(30.,16.,length(r))*smoothstep(.5,2.5,-mv.z)*open(uCam+r);
         gl_Position=projectionMatrix*mv; gl_PointSize=min(uPx*70./max(-mv.z,1.),14.);}`,
       fragmentShader: '#include <clipping_planes_pars_fragment>\nvarying float vA; uniform float uAmt; uniform vec3 uCol; void main(){gG=vec4(0.); float d=length(gl_PointCoord-.5); gl_FragColor=vec4(uCol,smoothstep(.5,.12,d)*vA*uAmt);}',
     }));
@@ -276,7 +291,7 @@ export class Sky {
     u.uGlow.value.copy(L('glow')); u.uSunCol.value.copy(L('sun'));
     u.uNight.value = this.night; u.uCloud.value = n.cloud; u.uDim.value = n.dim; u.uFlash.value = f;
     u.uFogK.value = THREE.MathUtils.smoothstep(n.fog, .003, .012);
-    this.scene.fog.color.copy(u.uHor.value).addScalar(f * .18); this.scene.fog.density = n.fog;
+    this.scene.fog.color.copy(u.uHor.value).addScalar(f * .18); this.scene.fog.density = Math.max(n.fog, this.thick || 0);
 
     // The one shadow-casting light is the sun by day and the moon by night.
     const moon = e < -.03, dir = moon ? new THREE.Vector3(-sun.x * .7, Math.max(-sun.y, .3) + .15, -sun.z - .2).normalize() : sun;

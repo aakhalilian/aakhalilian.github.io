@@ -5,6 +5,24 @@ import { Figures, KINDS, dress, someone } from './figure.js';
 import { depth } from './sea.js';
 import { walk, pace } from './gait.js';
 import { Laptop } from './laptop.js';
+import { EDGES, on } from './land.js';
+
+/* ---------- walking where the streets bend ---------- */
+// Outside the grid people keep to one side of a street and turn the corner where the pavement does. net: { e, f (side: 1 right), way, s (metres since the last corner), h }
+const WALKS = EDGES.filter(e => e.walk > 1 && !e.bridge && !e.a.city), spot = [0, 0, 0, 0, 0], cutOf = (e, f) => f > 0 ? e.cut.right : e.cut.left;
+const pave = (e, f, s) => { on(e, s, spot); const l = f * (e.w + e.walk * .6); return [spot[0] - spot[4] * l, spot[1] + spot[3] * l]; };
+function hike(p, d) {
+  const n = p.net; let x, z, h; if (n.turn) { n.u += d; const [a, b, c] = n.turn, l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.hypot(c[0] - b[0], c[1] - b[1]); if (n.u >= l + m) n.turn = null; else { const [p0, p1, u] = n.u < l ? [a, b, n.u / l] : [b, c, (n.u - l) / (m || 1)]; x = p0[0] + (p1[0] - p0[0]) * u; z = p0[1] + (p1[1] - p0[1]) * u; h = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]); } }
+  if (!n.turn) {
+    const { e, f, way } = n; n.s += d; [x, z] = pave(e, f, way > 0 ? n.s : e.L - n.s); h = Math.atan2(spot[3] * way, spot[4] * way); const end = e.L - cutOf(e, f)[way > 0 ? 1 : 0] - .3;
+    if (n.s >= end) {
+      const N = way > 0 ? e.b : e.a, right = f * way < 0, c = N.corners?.find(c => { const a = right ? c.p : c.q; return a.e === e && a.way === -way; }), a = c && (right ? c.q : c.p); // leaving the crossing, your side is the other way round
+      if (a && WALKS.includes(a.e)) { const f2 = right ? -a.way : a.way, s = cutOf(a.e, f2)[a.way > 0 ? 0 : 1] + .3, to = pave(a.e, f2, a.way > 0 ? s : a.e.L - s), O = c.out.length > 2 && c.out[1], mid = O && c.I ? [c.I[0] + (O[0] - c.I[0]) * .6, c.I[1] + (O[1] - c.I[1]) * .6] : [(x + to[0]) / 2, (z + to[1]) / 2]; n.turn = [[x, z], mid, to]; n.u = 0; Object.assign(n, { e: a.e, f: f2, way: a.way, s }); }
+      else { n.way = -way; n.s = e.L - n.s; }
+    }
+  }
+  n.h ??= h; const t = h - n.h; n.h += Math.atan2(Math.sin(t), Math.cos(t)) * Math.min(1, .02 + d * 2.2); return [x, z, n.h];
+}
 
 const part = (g, hex) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 const cap = (r, h, x, y, z) => new THREE.CapsuleGeometry(r, h, 3, 8).translate(x, y, z);
@@ -35,15 +53,15 @@ export class Walker {
     if (mag > .1) { const want = Math.atan2(mx, mz); let d = want - this.h; d = Math.atan2(Math.sin(d), Math.cos(d)); this.h += d * Math.min(1, dt * 11); }
     const ox = this.x, oz = this.z, wall = (x, z) => groundHeight(x, z) > this.y + .6; this.x += Math.sin(this.h) * this.v * dt; this.z += Math.cos(this.h) * this.v * dt;
     if (wall(this.x, this.z)) { if (!wall(this.x, oz)) this.z = oz; else if (!wall(ox, this.z)) this.x = ox; else { this.x = ox; this.z = oz; } } // the side of the pier or a ramp is too high to step on to: slide along it
-    const g = groundHeight(this.x, this.z); if (jump && this.y <= g + .05) this.vy = 6.4;
+    const air = world.air, g = air.stand(this.x, this.y, this.z), low = groundHeight(this.x, this.z), G = (x, z) => g > low + .01 ? g : groundHeight(x, z); if (jump && this.y <= g + .05) this.vy = 6.4; if (this.y <= g + .05) air.fence(this); /* on a roof you stand on the roof */
     this.vy -= 18 * dt; this.y += this.vy * dt; if (this.y <= g) { this.y = g; this.vy = 0; }
     world.col.test(this.x, this.y, this.z, .34, (nx, nz, d) => { this.x += nx * d; this.z += nz * d; });
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const k of world.knockMap.get(`${(this.x >> 3) + a},${(this.z >> 3) + b}`) || []) { const R = SOLID[k.kind]; if (!R || k.gone || this.y > k.y + 1) continue; const dx = this.x - k.x, dz = this.z - k.z, d = Math.hypot(dx, dz) || .01; if (R.length) { const s = Math.sin(k.rot), c = Math.cos(k.rot), l = dx * c - dz * s, f = dx * s + dz * c, p = R[0] - Math.abs(l), q = R[1] - Math.abs(f); if (p > 0 && q > 0) { const a = p < q ? Math.sign(l) * p : 0, b = p < q ? 0 : Math.sign(f || 1) * q; this.x += a * c + b * s; this.z += -a * s + b * c; } } else if (d < R) { this.x += dx / d * (R - d); this.z += dz / d * (R - d); } }
     for (const c of cars) { const s = Math.sin(c.h), k = Math.cos(c.h), dx = this.x - c.x, dz = this.z - c.z; if (dx * dx + dz * dz > 16 || this.y > c.y + 1.1) continue; const f = dx * s + dz * k, l = -dx * k + dz * s, W = c.t.W / 2 + .34, L = c.t.L / 2 + .34; if (Math.abs(f) < L && Math.abs(l) < W) { const p = W - Math.abs(l), q = L - Math.abs(f); if (p < q) { const o = Math.sign(l || 1) * p; this.x += -k * o; this.z += s * o; } else { const o = Math.sign(f) * q; this.x += s * o; this.z += k * o; } } }
-    this.time += dt; const air = this.y > g + .1, S = Math.sin(this.h), C = Math.cos(this.h), N = this.now; if (!air) this.st += pace(this.v, dt);
-    for (const i of [0, 1]) { const o = i ? .084 : -.084, f = this.feet[i], up = Math.max(-.22, Math.min(.3, groundHeight(this.x + S * f + C * o, this.z + C * f - S * o) - g)); this.lift[i] += ((air ? 0 : up) - this.lift[i]) * Math.min(1, dt * 16); } // each foot finds its own ground: one on the kerb and one in the road, or both along a slope
+    this.time += dt; const up1 = this.y > g + .1, S = Math.sin(this.h), C = Math.cos(this.h), N = this.now; if (!up1) this.st += pace(this.v, dt);
+    for (const i of [0, 1]) { const o = i ? .084 : -.084, f = this.feet[i], up = Math.max(-.22, Math.min(.3, G(this.x + S * f + C * o, this.z + C * f - S * o) - g)); this.lift[i] += ((up1 ? 0 : up) - this.lift[i]) * Math.min(1, dt * 16); } // each foot finds its own ground: one on the kerb and one in the road, or both along a slope
     const P = walk(this.st, this.v, this.manner, this.time, this.lift[0], this.lift[1]); this.land = P.land; this.feet[0] = P.zl; this.feet[1] = P.zr; let drop = P.drop;
-    if (air !== this.up) { this.up = air; this.since = 0; for (let i = 0; i < 14; i++) this.was[i] = N[i]; this.low = this.drop || 0; } this.since += dt; const T = air ? JUMP : P, e = Math.min(1, this.since / .16), k = e * e * (3 - 2 * e); if (air) drop = 0; // into and out of a jump
+    if (up1 !== this.up) { this.up = up1; this.since = 0; for (let i = 0; i < 14; i++) this.was[i] = N[i]; this.low = this.drop || 0; } this.since += dt; const T = up1 ? JUMP : P, e = Math.min(1, this.since / .16), k = e * e * (3 - 2 * e); if (up1) drop = 0; // into and out of a jump
     for (let i = 0; i < 14; i++) N[i] = this.was[i] + (T[i] - this.was[i]) * k; this.drop = k < 1 ? this.low + (drop - this.low) * k : drop; if (k >= 1) for (let i = 0; i < 14; i++) N[i] = T[i];
     this.pose(...N); this.torso.rotation.x = 0; this.root.position.set(this.x, this.y + this.drop, this.z); this.root.rotation.y = this.h;
   }
@@ -72,22 +90,24 @@ export class Crowd {
     this.p.forEach(p => {
       const S = 49.5 + p.d * .55; // keep to the shop side, clear of the tables, one line each way
       if (Math.hypot(p.x - focus.x, p.z - focus.z) > 190 && p.placed && Math.random() < dt * .4 && !this.seen(p.x, p.z)) { // keep the streets near you busy, but never where you can see it happen
-        const a = Math.round((focus.x - 36 + 288) / 72 + Math.random() * 3 - 1.5), b = Math.round((focus.z - 36 + 252) / 72 + Math.random() * 3 - 1.5); const cx = nodeX(Math.max(0, Math.min(COLS - 1, a))) + 36, cz = nodeZ(Math.max(0, Math.min(ROWS - 1, b))) + 36, t = p.s % S - S / 2, H = S / 2, [x, z] = [[t, -H], [H, t], [-t, H], [-H, -t]][Math.min(3, Math.floor(p.s / S))]; if (Math.hypot(cx + x - focus.x, cz + z - focus.z) > 30 && !this.seen(cx + x, cz + z)) { p.cx = cx; p.cz = cz; }
+        if (focus.x < -345 || focus.z < -274 || focus.x > 345) { for (let k = 0; k < 4; k++) { const e = WALKS[(Math.random() * WALKS.length) | 0], f = Math.random() < .5 ? 1 : -1, c = cutOf(e, f), s = c[0] + Math.random() * (e.L - c[0] - c[1]); if (e.estate && Math.random() < .6) continue; const [x, z] = pave(e, f, s), d = Math.hypot(x - focus.x, z - focus.z); if (d > 30 && d < 175 && !this.seen(x, z)) { p.net = { e, f, way: 1, s }; if (Math.random() < .5) { p.net.way = -1; p.net.s = e.L - s; } break; } } }
+        else {
+        const a = Math.round((focus.x - 36 + 288) / 72 + Math.random() * 3 - 1.5), b = Math.round((focus.z - 36 + 252) / 72 + Math.random() * 3 - 1.5); const cx = nodeX(Math.max(0, Math.min(COLS - 1, a))) + 36, cz = nodeZ(Math.max(0, Math.min(ROWS - 1, b))) + 36, t = p.s % S - S / 2, H = S / 2, [x, z] = [[t, -H], [H, t], [-t, H], [-H, -t]][Math.min(3, Math.floor(p.s / S))]; if (Math.hypot(cx + x - focus.x, cz + z - focus.z) > 30 && !this.seen(cx + x, cz + z)) { p.cx = cx; p.cz = cz; p.net = null; } }
       }
       p.placed = true; let scared = false;
       for (const c of cars) { const dx = p.x - c.x, dz = p.z - c.z, d = dx * dx + dz * dz, sp = c.speed; if (sp > 3.5 && d < 30 + sp * 1.3 && (dx * c.vx + dz * c.vz) > 0 && Math.abs(-dx * Math.cos(c.h) + dz * Math.sin(c.h)) < 2.3 && c.mode !== 'lane') { if (c === focus.car && p.hop <= 0) this.onScare?.(); scared = true; } }
       if (scared && p.hop <= 0) p.hop = 1; p.hop = Math.max(0, p.hop - dt * 1.15);
-      const held = p.hold != null, want = p.hop > 0 ? 2.6 : held || p.yaw != null ? 0 : p.curious ? p.v * .3 : p.v, go = p.go = p.go === undefined || p.hop > 0 ? want : p.go + (want - p.go) * Math.min(1, dt * 6); p.s = (p.s + p.d * go * dt + S * 4) % (S * 4); p.st += pace(go, dt, p.size, p.walk);
-      const e = Math.floor(p.s / S), t = p.s % S - S / 2, H = S / 2, [x, z, a] = [[t, -H, Math.PI / 2], [H, t, 0], [-t, H, -Math.PI / 2], [-H, -t, Math.PI]][e];
-      p.x = p.cx + x; p.z = p.cz + z; p.y = groundHeight(p.x, p.z) + Math.sin(p.hop * Math.PI) * 2.7; // up and over the bonnet
-      if (held || p.yaw != null) { const base = a + (p.d < 0 ? Math.PI : 0); p.yaw ??= base; const q = (held ? p.hold : base) - p.yaw, turn = Math.atan2(Math.sin(q), Math.cos(q)); p.yaw += turn * Math.min(1, dt * 5.5); if (!held && Math.abs(turn) < .06) p.yaw = null; } // stop and turn to whoever is talking to them, then go on their way
+      const held = p.hold != null, want = p.hop > 0 ? 2.6 : held || p.yaw != null ? 0 : p.curious ? p.v * .3 : p.v, go = p.go = p.go === undefined || p.hop > 0 ? want : p.go + (want - p.go) * Math.min(1, dt * 6); if (!p.net) p.s = (p.s + p.d * go * dt + S * 4) % (S * 4); p.st += pace(go, dt, p.size, p.walk);
+      const e = Math.floor(p.s / S), t = p.s % S - S / 2, H = S / 2, [x, z, a] = p.net ? hike(p, go * dt) : [[t, -H, Math.PI / 2], [H, t, 0], [-t, H, -Math.PI / 2], [-H, -t, Math.PI]][e], back = !p.net && p.d < 0 ? Math.PI : 0;
+      p.x = p.net ? x : p.cx + x; p.z = p.net ? z : p.cz + z; p.y = groundHeight(p.x, p.z) + Math.sin(p.hop * Math.PI) * 2.7; // up and over the bonnet
+      if (held || p.yaw != null) { const base = a + back; p.yaw ??= base; const q = (held ? p.hold : base) - p.yaw, turn = Math.atan2(Math.sin(q), Math.cos(q)); p.yaw += turn * Math.min(1, dt * 5.5); if (!held && Math.abs(turn) < .06) p.yaw = null; } // stop and turn to whoever is talking to them, then go on their way
       const dx = p.x - eye.x, dz = p.z - eye.z, far = Math.hypot(dx, dz, p.y - eye.y); if (far > 230 || !sight.sees(p.x, p.y + 1, p.z, 2 + far * .12)) return; // the camera moves after this, so leave room for it to turn
-      const set = far < 26 && this.near[p.kind].n < 24 ? this.near : this.far, c = p.who.look[2], old = p.kind[0] === 'o', P = walk(p.st, go / p.size, p.walk, this.time); let y = p.y;
+      const set = far < 26 && this.near[p.kind].n < (this.close ?? 24) ? this.near : this.far, c = p.who.look[2], old = p.kind[0] === 'o', P = walk(p.st, go / p.size, p.walk, this.time); let y = p.y;
       if (p.hop <= 0) { // carrying something keeps that arm busy
         y += P.drop * p.size; if (p.says > 0) { const g = Math.sin(p.says * 5) * .16; P[3] = -.32 + g; P[9] = -1.15 + g * 1.6; } else if (c === 3) { if (old) { P[3] = P[3] * .5 - .16; P[9] = -.22; } else { P[3] = -.38; P[9] = -1.5; P[13] += .03; } } else if (c === 2 && p.kind === 'man') { P[2] *= .5; P[8] *= .4; }
       }
-      o.position.set(p.x, y, p.z); o.rotation.set(0, p.yaw ?? a + (p.d < 0 ? Math.PI : 0), 0); o.scale.setScalar(p.size); o.updateMatrix(); if (p.hop > 0) set[p.kind].put(o.matrix, p.who, -.7, .4, -2.3, -2.3, 1, .6, .3, .5, -.5, -.4); else set[p.kind].put(o.matrix, p.who, ...P);
+      o.position.set(p.x, y, p.z); o.rotation.set(0, p.yaw ?? a + back, 0); o.scale.setScalar(p.size); o.updateMatrix(); if (p.hop > 0) set[p.kind].put(o.matrix, p.who, -.7, .4, -2.3, -2.3, 1, .6, .3, .5, -.5, -.4); else set[p.kind].put(o.matrix, p.who, ...P);
     });
-    this.beach?.put(this.near, this.far, eye, sight); this.corner?.put(o, this.near, this.far, eye, sight); for (const k of KINDS) { this.near[k].send(); this.far[k].send(); }
+    this.beach?.put(this.near, this.far, eye, sight); this.corner?.put(o, this.near, this.far, eye, sight); this.afloat?.put(o, this.near, this.far, eye, sight); this.airfield?.put(o, this.near, this.far, eye, sight); for (const k of KINDS) { this.near[k].send(); this.far[k].send(); }
   }
 }

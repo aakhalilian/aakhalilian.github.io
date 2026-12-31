@@ -9,6 +9,6 @@ export class Debug {
     if ((this.t -= dt) > 0) return; this.t = .15; const g = this.g, c = g.p.car, P = g.police, E = g.sound.engine, L = ['7 damage  8 wanted  9 nitro  0 bust'];
     if (c) L.push(`${c.type} (${c.t.cls})  ${c.state}  health ${f(c.health, 2)}  power ${f(c.power, 2)}  slip ${f(c.slip)}`, `gear ${(E?.gear || 0) + 1}  rev ${f(E?.rev, 2)}  nitro ${f(c.nitro, 2)}  lean ${f(c.tip, 2)}  pedals ${f(c.cadence)}`); else L.push(`on foot  ${f(g.p.x)}, ${f(g.p.z)}`);
     L.push(`police ${P.state}  sev ${P.level}  seen ${!!P.seen}  unseen ${f(P.unseen)}  hold ${f(P.hold)}  crime ${P.crime?.kind || '-'}`); for (const v of P.units) if (v.mode === 'chase') L.push(`  ${v.unit.role.padEnd(5)} ${f(Math.hypot(v.x - g.p.x, v.z - g.p.z), 0).padStart(3)} m  ${f(v.forward * 3.6, 0).padStart(3)} km/h  ${v.state}${v.unit.back ? ' back' : ''}${v.unit.rev > 0 ? ' reverse' : ''}${v.unit.leaving ? ' leaving' : ''}`);
-    if (g.talk) L.push(`talk ${g.talk.state}  ${(g.talk.who || g.talk.near)?.role?.name || ''}  model ${g.talk.brain?.state || 'off'}`); this.e.textContent = L.join('\n');
+    { const x = g.gfx, s = g.canvas; L.push(`graphics ${x.preset}${x.manual ? ' (yours)' : ''}  tier ${x.tier}  aim ${x.fps}  drawn ${s.width} x ${s.height}  scale ${f(x.scale, 2)}  ${f((g.pace.last || 0) * 1000)} ms`, `  ${x.why.join(', ')}`); } if (g.talk) L.push(`talk ${g.talk.state}  ${(g.talk.who || g.talk.near)?.role?.name || ''}  model ${g.talk.brain?.state || 'off'}`); this.e.textContent = L.join('\n');
   }
 }

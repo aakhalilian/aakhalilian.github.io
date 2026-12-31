@@ -1,5 +1,6 @@
 // Page shell: title screen, project list, dialogs and the buttons around the game.
 import { SITE, PROJECTS, PLACES } from './projects.js';
+import { probe, plan } from './device.js';
 
 const $ = id => document.getElementById(id), KEY = 'costa-commit';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -7,6 +8,8 @@ const all = [...PROJECTS.map((p, i) => ({ ...p, kind: 'project', tab: `Exit ${i 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
 let game, hud, store = { found: [], coins: [], best: 0, tips: [], wins: 0 };
 try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; if (store.stars) { if (!store.coins.length) store.coins = store.stars; delete store.stars; } } catch { /* private mode: play without saving */ }
+
+let last = null; try { last = JSON.parse(localStorage.getItem(KEY + '-at')); } catch { /* start at the beginning */ } // where you were last time. Kept apart, because it is saved every few seconds
 
 document.querySelectorAll('[data-site=name]').forEach(e => { e.textContent = SITE.name; }); document.title = SITE.name; document.body.classList.toggle('touch', touch);
 
@@ -52,9 +55,17 @@ function view(v) {
 $('show-list').onclick = () => view('list'); $('close-list').onclick = () => view(game?.started ? 'game' : 'title');
 $('play').onclick = () => { game.start(); view('game'); $('view').focus(); $('play').blur(); };
 
+// The map leads you to whatever you pick on it, or in the list next to it. Jumping there is one more press
+const STOPS = [...all, { slug: 'race', name: 'Hotfix Run', kind: 'race', no: '⚑' }], sayNo = (e, p) => { e.textContent = store.found.includes(p.slug) ? '✓' : p.no; e.dataset.kind = p.kind; };
+function mapCard() {
+  const to = game.aimed(), { way, to: id } = hud.big, P = id === 'pin' ? { slug: id, name: to.name, kind: 'pin', no: to.label } : STOPS.find(p => p.slug === id); $('map-card').hidden = !P; for (const b of $('map-list').children) b.setAttribute('aria-pressed', String(b.dataset.slug === P?.slug)); if (!P) return;
+  sayNo($('map-no'), P); $('map-name').textContent = P.name; const here = way.length < 12; $('map-far').textContent = here ? 'You are here' : hud.far(way.length); $('map-how').textContent = here ? '' : to ? game.race ? ', after this race' : ', follow the blue line' : ', the nearest one left'; const own = P.kind === 'pin', b = $('map-jump'); b.textContent = own ? 'Remove pin' : 'Jump there'; b.classList.toggle('primary', !own); b.classList.toggle('dark', own); b.onclick = () => { if (own) { game.target = null; hud.big.plan(); hud.big.draw(); mapCard(); return $('bigmap').focus({ preventScroll: true }); } $('map').close(); game.target = P.slug; game.travel(P.slug); };
+}
+function pickStop(m) { game.target = m.id; hud.big.lead(); mapCard(); }
+function dropPin(x, z, name) { game.dropPin(x, z, name); hud.big.plan(); hud.big.draw(); mapCard(); } // your own pin: a landmark, or wherever you tapped
 function openMap() {
-  $('map-list').replaceChildren(...all.map(p => { const no = el('span', { className: 'no', textContent: store.found.includes(p.slug) ? '✓' : p.no }); no.dataset.kind = p.kind; return el('button', { onclick: () => { $('map').close(); game.target = p.slug; game.travel(p.slug); } }, no, p.name); }));
-  hud.drawBig($('bigmap')); show($('map'));
+  $('map-list').replaceChildren(...STOPS.map(p => { const no = el('span', { className: 'no' }), b = el('button', { onclick: () => pickStop(game.markers.find(m => m.id === p.slug)) }, no, p.name); sayNo(no, p); b.dataset.slug = p.slug; return b; }));
+  show($('map')); hud.big.open(); mapCard(); $('bigmap').dataset.quiet = 1; $('bigmap').focus({ preventScroll: true });
 }
 let done = false; // celebrate once the last project's panel is closed
 function finished() { if (!game?.started || done || justFound === null) return; const P = game.progress(); if (justFound && P.found === P.total) { done = true; banner('Every project found', 'Thanks for driving around. The city stays open.'); } justFound = null; }
@@ -71,11 +82,12 @@ const fade = () => { const f = $('fade'); f.classList.remove('on'); void f.offse
 
 /* ---------- controls ---------- */
 const act = {
-  map: openMap, list: () => view('list'), help: () => show($('help')), time: () => toast(`Skipping to ${game.sky.nextPhase().toLowerCase()}`), weather: () => toast(`Weather: ${game.sky.cycleWeather().toLowerCase()}`), radio: () => toast(game.sound.tune()), graphics: () => toast(game.cycleQuality()),
+  map: openMap, list: () => view('list'), help: () => show($('help')), time: () => toast(`Skipping to ${game.sky.nextPhase().toLowerCase()}`), weather: () => toast(`Weather: ${game.sky.cycleWeather().toLowerCase()}`), radio: () => toast(game.sound.tune()), graphics: () => toast(game.cycleQuality()), full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => toast('Full screen is not available here')),
   mute: () => { const m = !game.sound.muted; game.sound.setMuted(m); document.querySelector('[data-do=mute]').setAttribute('aria-pressed', !m); toast(m ? 'Sound off' : 'Sound on'); },
 };
+document.querySelector('[data-do=full]').hidden = !document.fullscreenEnabled; // iPhones have none
 document.querySelectorAll('[data-do]').forEach(b => { b.onclick = () => { act[b.dataset.do](); b.blur(); }; });
-const KEYS = { KeyM: 'map', KeyL: 'list', KeyT: 'time', KeyY: 'weather', KeyQ: 'radio', KeyN: 'mute', KeyG: 'graphics' };
+const KEYS = { KeyM: 'map', KeyL: 'list', KeyT: 'time', KeyY: 'weather', KeyQ: 'radio', KeyN: 'mute', KeyG: 'graphics', KeyO: 'full' };
 addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; if (document.body.dataset.view === 'list') { if ((e.code === 'KeyL' || e.code === 'Escape') && !$('close-list').hidden) { e.stopImmediatePropagation(); $('close-list').click(); } return; } if (!game?.started || game.locked || game.talk.active) return;
   if ($('map').open && e.code === 'KeyM') return $('map').close(); if (document.querySelector('dialog[open]')) return; if (e.key === '?') return act.help(); if (KEYS[e.code]) act[KEYS[e.code]]();
@@ -94,12 +106,13 @@ const reading = location.hash === '#list'; if (reading) view('list');
 async function boot() {
   const slug = location.hash.slice(1);
   try {
+    const device = probe(), forced = new URLSearchParams(location.search).get('q'); if (!device.webgl2) throw new Error('This browser has no WebGL 2'); const gfx = plan(device, store.look, forced === null || !/^[0-3]$/.test(forced) ? null : +forced);
     const code = Promise.all([import('./game.js'), import('./hud.js')]), fonts = Promise.all(['900 40px Overpass', ...['Pacifico', 'Monoton', 'Limelight', 'Bungee', 'Abril Fatface', 'Press Start 2P'].map(f => `40px "${f}"`)].map(f => document.fonts.load(f).catch(() => {}))), wait = s => new Promise(r => setTimeout(r, s * 1000)), least = wait(8);
     const [{ Game }, { Hud }] = await code; await Promise.race([fonts, Promise.all([least, wait(2.5)])]); // the signs are painted once, so give their lettering a fair chance on a slow connection
     await new Promise(r => setTimeout(r, 30)); // let the title paint first
-    const g = new Game($('view'), { site: SITE, projects: PROJECTS, places: PLACES, calm, lite: touch, save: store, on: {
-      toast, banner, alert, wanted, fade, car: toast, hud: dt => hud?.tick(dt), stop: (slug, first) => { justFound = first && all.find(p => p.slug === slug).kind === 'project'; openStop(slug); }, save: s => { store = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not saved */ } } } }); await g.build(); game = g;
-    hud = new Hud(game); if (new URLSearchParams(location.search).has('debug')) { const { Debug } = await import('./debug.js'); game.debug = new Debug(game); } await game.ready(); window.game = game; settle(); $('play').disabled = false; $('play').textContent = store.found.length ? 'Keep exploring' : 'Start driving';
+    const g = new Game($('view'), { site: SITE, projects: PROJECTS, places: PLACES, calm, touch, gfx, save: store, at: last, on: {
+      toast, banner, alert, wanted, fade, car: toast, hud: dt => hud?.tick(dt), stop: (slug, first) => { justFound = first && all.find(p => p.slug === slug).kind === 'project'; openStop(slug); }, save: s => { store = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not saved */ } }, keep: s => { try { localStorage.setItem(KEY + '-at', s); } catch { /* not saved */ } } } }); await g.build(); game = g;
+    hud = new Hud(game, pickStop, dropPin); if (new URLSearchParams(location.search).has('debug')) { const { Debug } = await import('./debug.js'); game.debug = new Debug(game); } await game.ready(); window.game = game; settle(); $('play').disabled = false; $('play').textContent = store.found.length || Number.isFinite(last?.x) ? 'Keep exploring' : 'Start driving';
     if (all.some(p => p.slug === slug)) openStop(slug);
   } catch (err) {
     console.error(err); $('note').textContent = 'The city could not start in this browser, so here is everything as a list.'; $('note').hidden = false; $('play').hidden = true; view('list'); $('close-list').hidden = true; $(`row-${slug}`)?.scrollIntoView();

@@ -1,6 +1,6 @@
 // Street races: pull up next to a sports car, press E, and beat it to the last checkpoint.
 import { nodeX, nodeZ, COLS, ROWS, groundHeight } from './world.js';
-import { route, street, corner } from './roads.js';
+import { route, street, corner, inCity } from './roads.js';
 import { steer, pace, ahead } from './pilot.js';
 import { STREET } from './tuning.js';
 
@@ -9,8 +9,8 @@ export class Street {
   constructor(game) { this.g = game; this.out = []; }
   // The closest car that would say yes
   rival() {
-    const g = this.g, c = g.p.car; if (!c || g.race || g.police.wanted || c.state === 'failing' || c.state === 'dead' || c.t.quiet || c.y > 1) return null; let best = null, bd = STREET.reach;
-    for (const v of g.traffic.cars) { if (v === c || v.mode !== 'lane' || !STREET.cars.includes(v.type) || this.g.time < (v.tired || 0)) continue; const d = Math.hypot(v.x - c.x, v.z - c.z); if (d < bd) { bd = d; best = v; } } return best;
+    const g = this.g, c = g.p.car; if (!c || g.race || g.police.wanted || c.state === 'failing' || c.state === 'dead' || c.t.quiet || c.y > 1 || !inCity(c.x, c.z)) return null; let best = null, bd = STREET.reach;
+    for (const v of g.traffic.cars) { if (v === c || v.mode !== 'lane' || !inCity(v.x, v.z) || !STREET.cars.includes(v.type) || this.g.time < (v.tired || 0)) continue; const d = Math.hypot(v.x - c.x, v.z - c.z); if (d < bd) { bd = d; best = v; } } return best;
   }
   // Checkpoints at junctions, finishing by a project you have not seen yet when there is one in range
   plan(i, j, di, dj) {
@@ -50,7 +50,7 @@ export class Street {
   pilot(v, dt, R) {
     const g = this.g, u = v.race, I = v.input; I.boost = false; if (v.state === 'dead' || R?.wait > 0) Object.assign(I, { gas: 0, brake: 0, steer: 0, hand: true });
     else {
-      if (u.off && (!u.to || Math.hypot(u.to.x - v.x, u.to.z - v.z) < 14)) { const [x, z] = corner(v.x, v.z), o = [[72, 0], [-72, 0], [0, 72], [0, -72]].map(([a, b]) => ({ x: x + a, z: z + b })).filter(q => q.x >= nodeX(0) && q.x <= nodeX(COLS) && q.z >= nodeZ(0) && q.z <= nodeZ(ROWS)); u.to = o[(Math.random() * o.length) | 0]; u.path = null; }
+      if (u.off && (!u.to || Math.hypot(u.to.x - v.x, u.to.z - v.z) < 14)) { const [x, z] = corner(v.x, v.z), o = [[72, 0], [-72, 0], [0, 72], [0, -72]].map(([a, b]) => ({ x: x + a, z: z + b })).filter(q => q.x >= nodeX(0) && q.x <= nodeX(COLS) && q.z >= nodeZ(0) && q.z <= nodeZ(ROWS)); u.to = o[(Math.random() * o.length) | 0] || { x, z }; u.path = null; }
       if ((u.plan -= dt) <= 0 || !u.path) { u.plan = .2; if (u.off) u.path = route(v.x, v.z, u.to, null).points; else { const G = R.gates[u.n], N = R.gates[u.n + 1], q = [[v.x, v.z], [G.x, G.z]]; if (N) q.push([N.x, N.z]); u.path = q; } } else { u.path[0][0] = v.x; u.path[0][1] = v.z; }
       const straight = R && Math.hypot(R.gates[u.n].x - v.x, R.gates[u.n].z - v.z) > 40, far = R ? this.score(u.n, v.x, v.z) - this.score(R.n, g.p.x, g.p.z) : 0; // a long way in front they ease off a little; they never cheat to catch up
       v.boost = R ? u.skill : 1; const want = u.off ? 13 : pace(u.path, far > 90 ? 26 : 60, 150 * u.skill, 19 * u.skill, 9), [ax, az] = ahead(v, u.path, 8); const e = steer(v, u, ax, az, want, g.vehicles, null, dt); I.boost = !!straight && !u.off && Math.abs(e) < .1 && v.t.nitro && v.nitro > .35 && far < 40;

@@ -4,7 +4,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(M
 
 // Fastest safe speed for the next bend on a route. corner: speed carried through it, squared. grip: how late they dare to brake.
 export function pace(path, top, corner = 110, grip = 17, early = 8) {
-  let run = 0; for (let i = 1; i < path.length - 1; i++) { const [ax, az] = path[i - 1], [bx, bz] = path[i], [cx, cz] = path[i + 1]; run += Math.hypot(bx - ax, bz - az); if (Math.abs(wrap(Math.atan2(cx - bx, cz - bz) - Math.atan2(bx - ax, bz - az))) > .5 && run > 2) return Math.min(top, Math.sqrt(corner + 2 * grip * Math.max(0, run - early))); if (run > 130) break; } return top;
+  let run = 0, bend = 0; for (let i = 1; i < path.length - 1; i++) { const [ax, az] = path[i - 1], [bx, bz] = path[i], [cx, cz] = path[i + 1]; const l = Math.hypot(bx - ax, bz - az); run += l; bend = bend * Math.max(0, 1 - l / 22) + wrap(Math.atan2(cx - bx, cz - bz) - Math.atan2(bx - ax, bz - az)); /* a bend can be one sharp corner or many small ones */ if (Math.abs(bend) > .5 && run > 2) return Math.min(top, Math.sqrt(corner + 2 * grip * Math.max(0, run - early))); if (run > 130) break; } return top;
 }
 // Something in the way? Returns how much to turn (positive: right) and how near it is
 const out = { turn: 0, gap: 1e9 };
