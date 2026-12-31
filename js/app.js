@@ -17,26 +17,29 @@ document.querySelectorAll('[data-site=name]').forEach(e => { e.textContent = SIT
 
 /* ---------- content ---------- */
 const links = p => [p.demo && ['Try it', p.demo], p.code && ['View code', p.code], ...(p.links || []).map(l => [l.label, l.url])].filter(Boolean).map(([t, href]) => el('a', { className: 'btn', href, target: '_blank', rel: 'noopener', textContent: t }));
+const face = q => { const e = el('span', { className: 'face', textContent: 'AK', ariaHidden: 'true' }), i = el('img', { alt: '', width: 68, height: 68, onload: () => e.replaceChildren(i), src: q.photo }); return e; }; // the picture takes the place of the initials once it is there
+const profiles = p => p.profiles ? [el('div', { className: 'profiles' }, ...p.profiles.map(q => el('a', { href: q.url, target: '_blank', rel: 'me noopener' }, face(q), el('span', {}, el('b', { textContent: q.label }), el('span', { textContent: q.handle })))))] : [];
+const picture = p => p.banner ? [el('img', { className: 'banner', alt: p.alt || '', width: 1200, height: 600, loading: 'lazy', src: p.banner })] : [];
 const tags = p => (p.tags || []).map(t => el('li', { textContent: t }));
 
 $('rows').append(...all.map(p => {
-  const sign = el('div', { className: 'sign' }, el('span', { className: 'tab', textContent: p.tab }), el('h2', { textContent: p.name })); sign.dataset.kind = p.kind;
-  return el('article', { className: 'row', id: `row-${p.slug}` }, sign, el('div', { className: 'txt' }, el('strong', { textContent: p.tagline }), ...p.body.map(t => el('p', { textContent: t })), el('ul', { className: 'tags' }, ...tags(p)), el('div', { className: 'actions' }, ...links(p))));
+  const sign = el('div', { className: 'sign' }, el('span', { className: 'tab', textContent: p.tab }), el('h2', { textContent: p.title || p.name })); sign.dataset.kind = p.kind;
+  return el('article', { className: 'row', id: `row-${p.slug}` }, el('div', {}, sign, ...picture(p)), el('div', { className: 'txt' }, el('strong', { textContent: p.tagline }), ...p.body.map(t => el('p', { textContent: t })), ...profiles(p), el('ul', { className: 'tags' }, ...tags(p)), el('div', { className: 'actions' }, ...links(p))));
 }));
 
 async function live(p) { // optional GitHub numbers for projects with a repo
   const out = $('s-live'); out.hidden = true; if (!p.repo) return;
   try {
     const r = await fetch(`https://api.github.com/repos/${p.repo}`); if (!r.ok) return; const d = await r.json(); if ($('stop').dataset.slug !== p.slug) return;
-    out.textContent = [`${d.stargazers_count.toLocaleString()} ${d.stargazers_count === 1 ? 'star' : 'stars'}`, d.language, `last push ${new Date(d.pushed_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`].filter(Boolean).join(', '); out.hidden = false;
+    out.textContent = [d.stargazers_count && `${d.stargazers_count.toLocaleString()} ${d.stargazers_count === 1 ? 'star' : 'stars'}`, !p.tags?.includes(d.language) && d.language, `last push ${new Date(d.pushed_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`].filter(Boolean).join(', '); out.hidden = false;
   } catch { /* offline or rate limited: the page works without it */ }
 }
 
 function openStop(slug) {
   const p = all.find(q => q.slug === slug); if (!p) return; const d = $('stop'); d.dataset.slug = slug;
-  d.querySelector('.sign').dataset.kind = p.kind; $('s-tab').textContent = p.tab; $('s-name').textContent = p.name; $('s-tag').textContent = p.tagline;
-  $('s-body').replaceChildren(...p.body.map(t => el('p', { textContent: t }))); $('s-tags').replaceChildren(...tags(p)); $('s-tags').hidden = !p.tags?.length;
-  const go = el('button', { className: 'btn primary', textContent: game?.started ? 'Keep driving' : 'Close', autofocus: true, onclick: () => d.close() }); $('s-links').replaceChildren(...links(p), go); live(p); show(d);
+  d.querySelector('.sign').dataset.kind = p.kind; $('s-tab').textContent = p.tab; $('s-name').textContent = p.title || p.name; $('s-tag').textContent = p.tagline;
+  $('s-body').replaceChildren(...picture(p), ...p.body.map(t => el('p', { textContent: t })), ...profiles(p)); $('s-tags').replaceChildren(...tags(p)); $('s-tags').hidden = !p.tags?.length;
+  const go = el('button', { className: 'btn primary', textContent: game?.started ? 'Keep driving' : 'Close', autofocus: true, onclick: () => d.close() }); $('s-links').replaceChildren(...links(p), go); live(p); show(d); d.querySelector('.body').scrollTop = 0; // a long text would open at its end, where the button is
 }
 
 /* ---------- views and dialogs ---------- */
