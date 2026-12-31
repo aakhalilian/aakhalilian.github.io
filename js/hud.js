@@ -34,6 +34,7 @@ export class Hud {
     }
     // The prompt for a person floats above their head; the one for a stop stays put
     const at = g.walker.seat || g.scope ? null : g.promptAt(), P = $('prompt'); P.classList.toggle('float', !!at); P.style.translate = at ? `${at[0].toFixed(1)}px ${at[1].toFixed(1)}px` : '';
+    { const T = g.raptors.threat, e = $('threat'); if (this.last.threat !== (T ? T.mode : '')) { this.last.threat = T ? T.mode : ''; e.hidden = !T; if (T) e.dataset.mode = T.mode; } if (T) { this.set('threat-say', T.text); e.firstElementChild.style.transform = `rotate(${(-T.angle).toFixed(3)}rad)`; } }
     this.drawMini();
   }
 
@@ -47,6 +48,6 @@ export class Hud {
     for (const q of g.afloat.crews) { const b = q.boat; if (!b || Math.hypot(b.x - p.x, b.z - p.z) > R) continue; const [X, Y] = at(b.x, b.z), l = Math.max(9, b.t.L * z * .55) * (u > 1 ? 1.2 : 1); c.save(); c.translate(X, Y); c.rotate(turn - b.h); c.beginPath(); c.moveTo(0, l); c.quadraticCurveTo(l * .5, l * .25, l * .34, -l * .8); c.lineTo(-l * .34, -l * .8); c.quadraticCurveTo(-l * .5, l * .25, 0, l); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#2a5a78'; c.stroke(); c.restore(); } // boats under way
     const put = (x, y, col, label, clampIt, r = 17) => { let [X, Y] = at(x, y); r *= u; const off = X < in0 - 4 || X > W - in0 + 4 || Y < in0 - 4 || Y > H - in0 + 4; /* the edge belongs to the compass */ if (off && !clampIt) return; if (off) { X = Math.max(in0, Math.min(W - in0, X)); Y = Math.max(in0, Math.min(H - in0, Y)); } this.blip(c, X, Y, off ? r * .85 : r, col, label); };
     if (g.race && this.goal) { for (let i = g.race.gates.length - 1; i > g.race.n; i--) put(g.race.gates[i].x, g.race.gates[i].z, '#6b4323', i === g.race.gates.length - 1 ? '⚑' : String(i + 1), false, 13); put(this.goal.x, this.goal.z, '#d98a3c', g.race.street && g.race.n < g.race.gates.length - 1 ? String(g.race.n + 1) : '⚑', true); if (g.race.rival) put(g.race.rival.x, g.race.rival.z, '#c0392b', 'R', true, 14); } else for (const m of g.markers) { const done = m.stop && g.found.has(m.stop.slug); put(m.x, m.z, m.signColor, done ? '✓' : m.label, m.stop?.kind === 'project' && !done || m.id === g.target); } if (g.target === 'pin' && !g.race) put(g.pin.x, g.pin.z, g.pin.signColor, g.pin.label, true);
-    A.compass(c, turn, W, H, W / 2, oy, u, T); for (const v of g.police.units) if (v.mode === 'chase' && v.state !== 'dead') put(v.x, v.z, g.time * 2 & 1 ? '#d8322a' : '#2a5fd8', 'P', g.police.wanted, 14); A.you(c, W / 2, oy, yaw - p.h, 1.5 * u, T);
+    A.compass(c, turn, W, H, W / 2, oy, u, T); for (const v of g.police.units) if (v.mode === 'chase' && v.state !== 'dead') put(v.x, v.z, g.time * 2 & 1 ? '#d8322a' : '#2a5fd8', 'P', g.police.wanted, 14); if (g.raptors.phase !== 'off') { for (const j of g.raptors.jets) if (j.m.visible) put(j.x, j.z, '#39434c', '▲', g.raptors.eyes, 14); for (const s of g.raptors.shots) if (!s.lost) put(s.x, s.z, '#d8322a', '!', true, 11); } A.you(c, W / 2, oy, yaw - p.h, 1.5 * u, T);
   }
 }

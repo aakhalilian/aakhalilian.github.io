@@ -98,6 +98,7 @@ export const POLICE = {
   tough: .8, resupply: 11, // how much of each blow counts against them, and how long until a wrecked cruiser is replaced
   ram: 34, back: 1.15, // from how far they line up a hit, and how long they fall back afterwards
   lose: 13, foot: 9, corner: 7.5, hold: 2.6, // seconds out of sight until they give up in a car and on foot; how close and how long to arrest someone on foot
+  ring: 85, // how far off they stop while you come down under a parachute
   busted: 3.4, // length of the arrest scene
 };
 
@@ -161,6 +162,11 @@ export const WINGS = {
 };
 // top: as high as planes go. x, n, s: how far out, before the autopilot turns you back. scrape: up to this speed a bump is only a bump. brake, back: on the ground, and how fast it pushes back
 export const AIR = { top: 420, x: 1500, n: -1050, s: 1350, scrape: 7, brake: 8, back: 2.6 };
+// The two fighter jets after a stolen plane. alarm: seconds the siren howls before the stars come, shock: how long the cockpit shouts after a hit, sink: it shouts again when you fall faster than this (m/s). over: how high you must be, from: how far behind you they appear, gap: seconds between their three warnings, back: how far behind you they shoot from (m), close: how fast they catch up (m/s), low: under this height they hold their fire, stay: seconds they circle after you are down
+//   waves: missiles at once, wave after wave. The first and the last wave: speed faster than you (m/s), turn: compared with the best your plane can do, rest: seconds in between. lead: how far the last one thinks ahead, lock: seconds of warning, cue: seconds before the first ones arrive that you are told to turn
+export const RAPTORS = { alarm: 3, shock: 10, sink: 8, over: 12, from: 650, gap: 6, back: 135, close: 130, low: 14, stay: 5, waves: [1, 1, 1, 1, 2, 2], speed: [42, 74], turn: [.5, 1.24], rest: [5, 2.4], lead: .8, lock: 1.9, cue: 1.5 };
 // Jumping. least: how high a plane must be, floor: below this the parachute no longer opens, fall: free fall speed (m/s), track, drift: how far you can move sideways while falling, and how quickly
 // go, sink: gliding with hands off, dive, slow: the same leaning forward and with both handles down, turn: radians a second, soft: a landing slower than this is a good one
+// What you hear up there. gain: how loud the air is, phones: the same with headphones on. street: how high above the street the city is fully there, and from where on you hear none of it (m)
+export const FALLING = { gain: 3.3, phones: .55, street: [6, 32] };
 export const CHUTE = { least: 26, floor: 5, fall: 52, track: 16, drift: .9, go: 10.5, sink: 3.5, dive: [15, 7.5], slow: [5, 2.3], turn: 1.05, soft: 2.7 };

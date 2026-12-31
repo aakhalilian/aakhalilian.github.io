@@ -3,6 +3,8 @@
 // low = a smaller stream for phones, now = where to ask what is playing.
 import { Engine, Siren } from './engine.js';
 import { Ambience } from './ambience.js';
+import { Alarms } from './alarm.js';
+import { Air } from './air.js';
 
 const STATIONS = [
   { name: 'Code Radio', by: 'freeCodeCamp', style: 'beats to code to', url: 'https://coderadio-admin-v2.freecodecamp.org/listen/coderadio/radio.mp3', low: 'https://coderadio-admin-v2.freecodecamp.org/listen/coderadio/low.mp3', now: 'https://coderadio-admin-v2.freecodecamp.org/api/nowplaying/coderadio', song: d => (Array.isArray(d) ? d[0] : d).now_playing.song },
@@ -34,8 +36,8 @@ export class Sound {
     const ac = this.ac = new AC(), G = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
     this.master = G(this.muted ? 0 : .8, ac.destination); const n = this.noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const loop = (type, f, q) => { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = G(0, this.master); s.buffer = n; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; s.connect(b).connect(g); s.start(); return { g, b }; };
-    this.skid = loop('bandpass', 1150, 5); this.rain = loop('highpass', 1900, .4); this.wind = loop('lowpass', 320, .6);
-    this.engine = new Engine(ac, this.master, n); this.siren = new Siren(ac, this.master); this.street = new Ambience(ac, this.master, n);
+    this.skid = loop('bandpass', 1150, 5); this.rain = loop('highpass', 1900, .4); this.wind = loop('lowpass', 320, .6); this.jets = loop('lowpass', 620, .8);
+    this.engine = new Engine(ac, this.master, n); this.siren = new Siren(ac, this.master); this.alarms = new Alarms(ac, this.master); this.street = new Ambience(ac, this.master, n); this.air = new Air(ac, this.master);
     this.music = G(.2, this.master); this.next = ac.currentTime + .1; this.hiss = loop('bandpass', 2600, .5); this.sync(true);
   }
 
@@ -64,11 +66,11 @@ export class Sound {
   }
 
   // siren: { near, side } while police are after you
-  frame(car, slip, sky, paused, siren) {
+  frame(car, slip, sky, paused, siren, jets = 0, hit = 0, near = 0) {
     if (!this.ac) return; const t = this.ac.currentTime, set = (p, v, k = .06) => p.setTargetAtTime(v, t, k);
     const v = car ? Math.abs(car.forward) : 0; this.engine.frame(car, paused, () => { for (let i = 0; i < 3; i++) setTimeout(() => this.burst(.05 + Math.random() * .05, 900, .07), i * 70 + Math.random() * 40); }); this.siren.frame(paused ? null : siren?.near, siren?.side);
-    set(this.skid.g.gain, paused ? 0 : Math.min(.16, Math.max(0, slip - 2.6) * .035)); set(this.rain.g.gain, paused ? .01 : sky.now.rain * .085, .4); set(this.wind.g.gain, paused ? 0 : Math.min(.2, sky.now.wind * .05 + v * .0022), .3);
-    set(this.music.gain, !this.playing ? 0 : paused ? .07 : .2, this.playing ? .25 : .04); this.sequence(t);
+    set(this.skid.g.gain, paused ? 0 : Math.min(.16, Math.max(0, slip - 2.6) * .035)); set(this.rain.g.gain, paused ? .01 : sky.now.rain * .085, .4); set(this.wind.g.gain, paused ? 0 : Math.min(.2, sky.now.wind * .05 + (car?.t.falls ? 0 : v * .0022)), .3);
+    this.alarms.frame(hit, near, paused || this.muted); set(this.jets.g.gain, paused ? 0 : jets * .3, .1); set(this.music.gain, !this.playing ? 0 : paused ? .07 : .2, this.playing ? .25 : .04); this.sequence(t);
     const on = paused ? .15 : .6; set(this.hiss.g.gain, this.live && this.tuning ? on * .06 : 0, .05); if (this.radio) { const a = this.radio, to = this.tuning ? 0 : on; a.volume = Math.max(0, Math.min(1, a.volume + (to - a.volume) * .08)); } // static while tuning, then fade in
   }
   note(f, t, len, wave, vol, cut) { const ac = this.ac, o = ac.createOscillator(), g = ac.createGain(), b = ac.createBiquadFilter(); o.type = wave; o.frequency.value = f; b.type = 'lowpass'; b.frequency.value = cut; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(b).connect(g).connect(this.music); o.start(t); o.stop(t + len + .05); }

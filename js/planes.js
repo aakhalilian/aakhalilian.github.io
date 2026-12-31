@@ -62,8 +62,8 @@ function body(S) {
 export function shell(b, rows, paint) {
   let v = 0; for (let i = 0; i < rows.length - 1 && !v; i++) { const r = rows[i], m = [0, 1, 2].map(k => r.reduce((s, p) => s + p[k], 0) / r.length); for (let j = 0; j < r.length - 1; j++) { const a = r[j], p = r[j + 1], d = rows[i + 1][j], u = p.map((q, k) => q - a[k]), w = d.map((q, k) => q - a[k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; v += n[0] * (a[0] - m[0]) + n[1] * (a[1] - m[1]) + n[2] * (a[2] - m[2]); } } skin(b, rows, paint, v < 0);
 }
-const FOIL = [[1, -1], [.7, -1], [.4, -1], [.16, -1], [.03, -1], [0, 0], [.03, 1], [.16, 1], [.4, 1], [.7, 1], [1, 1]], thick = s => 5 * (.2969 * Math.sqrt(s) - .126 * s - .3516 * s * s + .2843 * s ** 3 - .1036 * s ** 4);
-const pieceOf = (S, rows, b, paint) => { shell(b, rows, paint); const e = rows.at(-1); shell(b, [e, e.map(() => [0, 1, 2].map(k => e.reduce((s, p) => s + p[k], 0) / e.length))], paint); };
+export const FOIL = [[1, -1], [.7, -1], [.4, -1], [.16, -1], [.03, -1], [0, 0], [.03, 1], [.16, 1], [.4, 1], [.7, 1], [1, 1]], thick = s => 5 * (.2969 * Math.sqrt(s) - .126 * s - .3516 * s * s + .2843 * s ** 3 - .1036 * s ** 4);
+export const pieceOf = (S, rows, b, paint) => { shell(b, rows, paint); const e = rows.at(-1); shell(b, [e, e.map(() => [0, 1, 2].map(k => e.reduce((s, p) => s + p[k], 0) / e.length))], paint); };
 const wing = (b, secs, paint) => { for (const f of [1, -1]) pieceOf(0, secs.map(([x, y, z, c, t]) => FOIL.map(([s, up]) => [f * x, y + up * thick(s) * t * c * (up < 0 ? .7 : 1), z - s * c])), b, paint); };
 const fin = (b, secs, paint) => pieceOf(0, secs.map(([y, z, c, t]) => FOIL.map(([s, up]) => [up * thick(s) * t * c, y, z - s * c])), b, paint);
 const ring = (x, y, z, r, n) => Array.from({ length: n + 1 }, (_, i) => { const a = i / n * Math.PI * 2; return [x + Math.cos(a) * r, y + Math.sin(a) * r, z]; });

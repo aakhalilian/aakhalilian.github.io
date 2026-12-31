@@ -10,7 +10,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(M
 // Legs, arms, knees, ankles, elbows, twist, sway, hands, lean: see POSE in gait.js
 const DIVE = [.5, .42, -2.2, -2.3, .95, .85, .5, .5, -.75, -.7, 0, 0, -.42, -.12], HANG = [-.42, -.2, -2.85, -2.8, .42, .3, .35, .3, -.35, -.4, 0, 0, -.1, .02];
 export class Fall {
-  constructor(game) { this.g = game; this.w = game.world; this.on = null; this.t = { p: {}, quiet: true }; this.health = 1; this.state = 'ok'; this.input = {}; this.now = [...HANG]; this.lean = this.tip = this.wide = 0; }
+  constructor(game) { this.g = game; this.w = game.world; this.on = null; this.t = { p: {}, quiet: true, falls: true }; this.health = 1; this.state = 'ok'; this.input = {}; this.now = [...HANG]; this.lean = this.tip = this.wide = 0; }
   // The parts that make the speed display and the wind take it for something you ride
   get forward() { return Math.hypot(this.vx, this.vy, this.vz); }
   get speed() { return this.forward; }

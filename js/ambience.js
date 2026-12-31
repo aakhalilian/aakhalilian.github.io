@@ -1,8 +1,9 @@
 // The city around you: traffic, people, birds, the sea, passing cars and footsteps. It follows what is really on the street near you.
 // A few short recordings loop underneath (sources in audio/CREDITS.txt); everything else is made in the browser.
-import { STREETLIFE as L, ENGINES } from './tuning.js';
+import { STREETLIFE as L, ENGINES, FALLING } from './tuning.js';
 import { flow } from './vehicles.js';
 import { inField } from './land.js';
+import { LEVEL } from './sea.js';
 import { district, groundHeight, onPier, hilly, footing } from './world.js';
 
 const R = Math.random, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), S = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); }, between = ([a, b]) => a + R() * (b - a);
@@ -85,7 +86,7 @@ export class Ambience {
   // Called every frame. quiet: paused or not started yet
   frame(g, dt, quiet, phones) {
     const t = this.ac.currentTime, set = (p, v, k) => p.setTargetAtTime(v, t, k), p = g.p, sky = g.sky, n = sky.now, car = p.car, on = !quiet; this.dt = dt; const at = this.at = { x: p.x, z: p.z }, c = g.cam.matrixWorld.elements, side = (x, z, d) => clamp(((x - g.cam.position.x) * c[0] + (z - g.cam.position.z) * c[2]) / Math.max(4, d + 2), -1, 1) * .85; // left or right of the picture
-    const open = this.open = !car ? L.foot : car.t.open || car.t.bike ? L.open : L.car; set(this.out.gain, quiet ? 0 : L.gain * open * (phones ? L.phones : 1), quiet ? .15 : car ? .3 : .6); set(this.tone.frequency, !car ? 16000 : open > L.car ? 5200 : 850, car ? .15 : .45); set(this.near.gain, phones ? .6 : 1, .3); // fades up as you get out, and closes with the door
+    const open = this.open = !car ? L.foot : car.t.open || car.t.bike ? L.open : L.car; const high = car || p.boat ? 0 : p.y - Math.max(LEVEL, groundHeight(p.x, p.z)), low = this.low = 1 - S(FALLING.street[0], FALLING.street[1], high); /* the street stays down there when you are not */ set(this.out.gain, quiet ? 0 : L.gain * open * low * (phones ? L.phones : 1), quiet ? .15 : car ? .3 : .6); set(this.tone.frequency, !car ? 16000 : open > L.car ? 5200 : 850, car ? .15 : .45); set(this.near.gain, phones ? .6 : 1, .3); // fades up as you get out, and closes with the door
     this.tick = (this.tick + 1) % 15; this.passing(g, at, side, on); this.jet(g, side, on); this.walk(g, side, on); if (this.tick || quiet) return; const slow = Math.min(1, dt * 15 / 1.6); // the rest changes slowly, so it is enough to look now and then
     this.where = district(p.x, p.z); const [a, b] = PLACE[this.where] || [.5, .5]; this.town[0] += (a - this.town[0]) * slow; this.town[1] += (b - this.town[1]) * slow;
     // What is really around: moving cars and people, the close ones counting most
