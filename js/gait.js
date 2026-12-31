@@ -4,7 +4,7 @@
 // a foot is down for about 60% of a walking cycle and a third of a jog, the heel lands first, and arms swing against the legs.
 import { GAIT } from './tuning.js';
 const HIP = .9, UP = .41, LOW = .415, ANKLE = .075, REACH = .8238, BALL = .125, HEEL = -.075, TAU = Math.PI * 2;
-const S = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
+export const S = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
 const running = v => S(1.9, 2.8, v);
 
 // Metres covered by one cycle, which is two steps. Everyone lengthens their stride as they speed up. v is for somebody of normal height
@@ -19,6 +19,9 @@ export const POSE = new Array(14).fill(0); POSE.drop = POSE.land = POSE.zl = POS
 const foot = { z: 0, y: 0, p: 0 }, at = [{ z: 0, y: 0, p: 0 }, { z: 0, y: 0, p: 0 }];
 // The ankle when the foot is tilted: heel up it turns over the ball, toes up it turns over the heel
 function tilt(z, p) { const b = p > 0 ? BALL : HEEL, s = Math.sin(p), c = Math.cos(p); foot.z = z + b + ANKLE * s - b * c; foot.y = ANKLE * c + b * s; foot.p = p; }
+
+// Two bones: how far to bend the knee, then turn the whole leg towards the ankle. z, y: where the ankle is, p: how the foot is tilted, hip: how high the hip is
+export function leg(P, i, z, y, p, hip) { const dy = hip - y, d = Math.max(.3, Math.min(REACH + .0008, Math.hypot(z, dy))), k = Math.PI - Math.acos(Math.max(-1, Math.min(1, (UP * UP + LOW * LOW - d * d) / (2 * UP * LOW)))), h = Math.atan2(-z, dy) - Math.asin(Math.min(1, LOW * Math.sin(k) / d)); P[i] = h; P[4 + i] = k; P[6 + i] = p - h - k; }
 
 // ph: where in the cycle, v: speed for someone of normal height, w: their manner, time: seconds, for breathing, gl, gr: how much higher the ground is under each foot
 export function walk(ph, v, w, time = 0, gl = 0, gr = 0) {
@@ -35,9 +38,7 @@ export function walk(ph, v, w, time = 0, gl = 0, gr = 0) {
     a.z *= m; a.y = mix(ANKLE, a.y, m) + g; a.p *= m;
   }
   for (const a of at) { const long = REACH - .016 * r * m, far = a.y + Math.sqrt(long * long - Math.min(.5, a.z * a.z)); hip = Math.min(hip, far) - .004 * Math.exp(-Math.abs(hip - far) * 120) * m; } // never higher than the legs are long
-  for (let i = 0; i < 2; i++) { // two bones: how far to bend the knee, then turn the whole leg towards the ankle
-    const a = at[i], dy = hip - a.y, d = Math.max(.3, Math.min(REACH + .0008, Math.hypot(a.z, dy))), k = Math.PI - Math.acos(Math.max(-1, Math.min(1, (UP * UP + LOW * LOW - d * d) / (2 * UP * LOW)))), h = Math.atan2(-a.z, dy) - Math.asin(Math.min(1, LOW * Math.sin(k) / d)); P[i] = h; P[4 + i] = k; P[6 + i] = a.p - h - k;
-  }
+  for (let i = 0; i < 2; i++) leg(P, i, at[i].z, at[i].y, at[i].p, hip);
   const fast = S(3, 7.5, v); // an easy jog keeps the arms low and loose, only a real run bends them up
   const sw = m * (w?.arm || 1) * GAIT.arms * mix(.1 + .15 * v, .27 + .16 * fast, r); for (let i = 0; i < 2; i++) { const c = Math.cos(TAU * (ph + i * .5 - .03)), fwd = .5 - .5 * c; P[2 + i] = sw * c + mix(.03, .1, r) * m; P[8 + i] = mix(-.16, mix(-.2 - .3 * fwd * Math.min(1, v), -.85 - .4 * fast - .22 * fwd, r), m); }
   P[10] = -m * mix(.05 + .035 * v, .09 + .05 * fast, r) * Math.cos(TAU * ph); P[11] = -m * GAIT.sway * (w?.sway || 1) * mix(.02, .012, r) * Math.cos(TAU * (ph - D / 2)); P[12] = mix(.015, .05, r * m); P[13] = m * mix(.015, .05 + .012 * v, r); P.drop = hip - HIP; P.land = front * m; P.zl = at[0].z; P.zr = at[1].z;
@@ -47,3 +48,11 @@ export function walk(ph, v, w, time = 0, gl = 0, gr = 0) {
   } return P;
 }
 
+/* ---------- somebody talks to you ---------- */
+// Stop and turn to whoever is talking, and afterwards back to the way you stood. True while that is going on. Those on a bench stay seated
+export function attend(q, dt) {
+  const held = q.hold != null; if (!held && q.stood == null) return false; q.v = 0; if (q.sits) return held; if (held) q.stood ??= q.h; else if (q.go) { q.stood = null; return false; } /* the ones who walk just go on */
+  const d = (held ? q.hold : q.stood) - q.h, turn = Math.atan2(Math.sin(d), Math.cos(d)); q.h += turn * Math.min(1, dt * 5.5); if (!held && Math.abs(turn) < .04) q.stood = null; return true;
+}
+// One hand talks along
+export function gesture(q, P) { if (q.says > 0) { const g = Math.sin(q.says * 5) * .16; P[3] = -.32 + g; P[9] = -1.15 + g * 1.6; } return P; }

@@ -3,8 +3,9 @@
 import * as THREE from '../lib/three.js';
 import { CRAFT, AFLOAT as T } from './tuning.js';
 import { LEVEL, seaLevel, foamTexture } from './sea.js';
-import { someone } from './figure.js';
-import { walk, pace } from './gait.js';
+import { someone, summer } from './figure.js';
+import { walk, pace, attend, gesture } from './gait.js';
+import { flee, back } from './bodies.js';
 import { stream } from './nature.js';
 import { surface } from './sky.js';
 
@@ -33,9 +34,9 @@ function trip(q) {
 export class Afloat {
   constructor(game) {
     this.g = game; this.w = game.world; this.helm = game.helm; this.trips = Object.entries(TRIPS).map(([name, q]) => ({ name, ...trip(q) })); this.crews = []; this.p = []; this.time = 0;
-    for (const t of this.trips) t.who.forEach((w, i) => { const c = { trip: t, kind: w.slice(0, -1), k: +w.at(-1), s: (i + .35) / t.who.length * t.n % t.n, v: 0, wait: 0, stuck: 0, rev: 0, hold: 0, boat: null, who: someone(), more: Array.from({ length: 8 }, someone), pals: (i * 7 + w.length) % 3, trail: [] }; this.crews.push(c); this.launch(c); });
+    for (const t of this.trips) t.who.forEach((w, i) => { const c = { trip: t, kind: w.slice(0, -1), k: +w.at(-1), s: (i + .35) / t.who.length * t.n % t.n, v: 0, wait: 0, stuck: 0, rev: 0, hold: 0, boat: null, who: /^(bus|tug|trawler)/.test(w) ? someone() : summer(someone(), true), more: Array.from({ length: 8 }, () => /^(bus|tug|trawler)/.test(w) ? someone() : summer(someone(), true)), pals: (i * 7 + w.length) % 3, trail: [] }; this.crews.push(c); this.launch(c); });
     // People on the docks, up and down all day
-    for (const [a, b, z] of this.w.dockLines) for (let i = 0; i < T.dock; i++) this.p.push({ ...someone(), a: a + 1, b: b - 1, z0: z, x: a + (b - a) * R(), z, y: -.92, d: R() < .5 ? 1 : -1, stay: R() * 9, turn: R() < .5 ? 0 : Math.PI, yaw: null, h: 0, hop: 0, on: true }); this.aboard = new Map();
+    for (const [a, b, z] of this.w.dockLines) for (let i = 0; i < T.dock; i++) this.p.push({ ...summer(someone(), true), a: a + 1, b: b - 1, z0: z, x: a + (b - a) * R(), z, y: -.92, d: R() < .5 ? 1 : -1, stay: R() * 9, turn: R() < .5 ? 0 : Math.PI, yaw: null, h: 0, hop: 0, on: true, group: 'dock', go: true }); this.aboard = new Map();
     this.wakes(); this.lamps();
   }
   // Put a skipper in a new boat at its place on the trip
@@ -73,8 +74,8 @@ export class Afloat {
     }
     if ((this.look = (this.look || 0) - dt) < 0) { this.look = .5; const l = this.crews.filter(c => !c.boat || !c.boat.berth.roam); for (const c of l) this.renew(c); if (near < T.about) { const c = this.crews[R() * this.crews.length | 0]; if (c.trip.name !== 'line') this.renew(c, true); } }
     for (const q of this.p) { // the docks
-      if (Math.abs(q.x - p.x) > 260 || Math.abs(q.z - p.z) > 260) continue; if (q.stay > 0) { q.stay -= dt; q.v = 0; q.h += wrap((q.turn ?? q.h) - q.h) * Math.min(1, dt * 3); if (q.stay <= 0) q.d = q.x < q.a + 4 ? 1 : q.x > q.b - 4 ? -1 : R() < .5 ? 1 : -1; continue; }
-      q.v = q.pace ||= .9 + R() * .5; q.x += q.d * q.v * dt; q.z += (q.z0 - q.d * .8 - q.z) * Math.min(1, dt); q.h += wrap(q.d * Math.PI / 2 - q.h) * Math.min(1, dt * 4); q.st += pace(q.v, dt, q.size, q.walk); if (q.x < q.a || q.x > q.b || R() < dt * .04) { q.x = clamp(q.x, q.a, q.b); q.stay = 4 + R() * 14; q.turn = R() < .5 ? 0 : Math.PI; }
+      if (Math.abs(q.x - p.x) > 260 || Math.abs(q.z - p.z) > 260 || flee(q, dt, g, this.time) || q.hold == null && back(q, dt, g) || attend(q, dt)) continue; if (q.stay > 0) { q.stay -= dt; q.v = 0; q.h += wrap((q.turn ?? q.h) - q.h) * Math.min(1, dt * 3); if (q.stay <= 0) q.d = q.x < q.a + 4 ? 1 : q.x > q.b - 4 ? -1 : R() < .5 ? 1 : -1; continue; }
+      q.v = (q.pace ||= .9 + R() * .5) * (q.curious ? .3 : 1); q.x += q.d * q.v * dt; q.z += (q.z0 - q.d * .8 - q.z) * Math.min(1, dt); q.h += wrap(q.d * Math.PI / 2 - q.h) * Math.min(1, dt * 4); q.st += pace(q.v, dt, q.size, q.walk); if (q.x < q.a || q.x > q.b || R() < dt * .04) { q.x = clamp(q.x, q.a, q.b); q.stay = 4 + R() * 14; q.turn = R() < .5 ? 0 : Math.PI; }
     }
     this.foam(dt); this.shine();
   }
@@ -83,8 +84,8 @@ export class Afloat {
   put(o, near, far, eye, sight) {
     const day = this.g.sky.hours > 7 && this.g.sky.hours < 21.5, sit = (who, base, [x, y, z, s, turn = 0], pose, d) => { const S = d < 26 && near[who.kind].n < 20 ? near : far; N.compose(P0.set(x, y - (s ? .33 : 0), z + (s ? .06 : 0)), Q.setFromEuler(E.set(0, turn, 0)), ONE.setScalar(who.size)); M.multiplyMatrices(base, N); S[who.kind].put(M, who.who, ...pose); };
     for (const c of this.crews) { const b = c.boat; if (!b) continue; const d = Math.hypot(b.x - eye.x, b.z - eye.z); if (d > 190 || !sight.sees(b.x, 2, b.z, b.t.L)) continue; if (!b.t.inside) sit(c.who, b.mesh.matrixWorld, b.helm, b.helm[3] ? SEAT : PULL, d); (b.seats || []).slice(0, b.t.work ? 8 : c.pals).forEach((s, i) => sit(c.more[i], b.mesh.matrixWorld, s, s[3] ? REST : walk(0, 0, c.more[i].walk, this.time + i), d)); }
-    if (day) for (const b of this.w.boatList) { if (!b.party || b.out) continue; const d = Math.hypot(b.x - eye.x, b.z - eye.z); if (d > 120 || !sight.sees(b.x, 2, b.z, b.L)) continue; const f = this.helm.shape(b, true), l = this.aboard.get(b) || this.aboard.set(b, Array.from({ length: 3 }, someone)).get(b); const m = this._m ||= new THREE.Matrix4(); m.makeRotationY(b.yaw ?? b.a).setPosition(b.x, seaLevel(b.x, b.z), b.z); [...(f.seats || [])].slice(0, b.party).forEach((s, i) => sit(l[i], m, s, REST, d)); }
-    for (const q of this.p) { const d = Math.hypot(q.x - eye.x, q.z - eye.z); if (d > 170 || !sight.sees(q.x, q.y + 1, q.z, 2 + d * .12)) continue; const S = d < 26 && near[q.kind].n < 20 ? near : far, P = walk(q.st, q.stay > 0 ? 0 : q.v / q.size, q.walk, this.time + q.a); o.position.set(q.x, q.y + P.drop * q.size, q.z); o.rotation.set(0, q.h, 0); o.scale.setScalar(q.size); o.updateMatrix(); S[q.kind].put(o.matrix, q.who, ...P); }
+    if (day) for (const b of this.w.boatList) { if (!b.party || b.out) continue; const d = Math.hypot(b.x - eye.x, b.z - eye.z); if (d > 120 || !sight.sees(b.x, 2, b.z, b.L)) continue; const f = this.helm.shape(b, true), l = this.aboard.get(b) || this.aboard.set(b, Array.from({ length: 3 }, () => summer(someone(), R() < .4))).get(b); const m = this._m ||= new THREE.Matrix4(); m.makeRotationY(b.yaw ?? b.a).setPosition(b.x, seaLevel(b.x, b.z), b.z); [...(f.seats || [])].slice(0, b.party).forEach((s, i) => sit(l[i], m, s, REST, d)); }
+    for (const q of this.p) { const d = Math.hypot(q.x - eye.x, q.z - eye.z); if (d > 170 || !sight.sees(q.x, q.y + 1, q.z, 2 + d * .12)) continue; const S = d < 26 && near[q.kind].n < 20 ? near : far; if (q.dodge) { S[q.kind].put(q.dodge.m, q.who, ...q.dodge.N); continue; } const P = gesture(q, walk(q.st, q.stay > 0 && !q.from ? 0 : q.v / q.size, q.walk, this.time + q.a)); o.position.set(q.x, q.y + P.drop * q.size, q.z); o.rotation.set(0, q.h, 0); o.scale.setScalar(q.size); o.updateMatrix(); S[q.kind].put(o.matrix, q.who, ...P); }
   }
 
   /* ---------- wakes ---------- */

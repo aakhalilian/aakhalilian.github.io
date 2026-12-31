@@ -25,7 +25,7 @@ export function along2(e, way, s, out) {
   on(e, way > 0 ? s : e.L - s, out); out[3] *= way; out[4] *= way; return out;
 }
 // How far before a crossing the traffic stops, and how far after it a lane begins
-export const stopAt = (e, way) => e.city || (way > 0 ? e.b : e.a).city ? 11.6 : (way > 0 ? Math.max(e.cut.right[1], e.cut.left[1]) : Math.max(e.cut.right[0], e.cut.left[0])) + (e.cross ? 4.6 : 1.6), startAt = (e, way) => e.city || (way > 0 ? e.a : e.b).city ? 9 : (way > 0 ? Math.max(e.cut.right[0], e.cut.left[0]) : Math.max(e.cut.right[1], e.cut.left[1])) + 1;
+export const stopAt = (e, way) => e.city ? 11.6 : (way > 0 ? e.b : e.a).city ? 15.8 : (way > 0 ? Math.max(e.cut.right[1], e.cut.left[1]) : Math.max(e.cut.right[0], e.cut.left[0])) + (e.cross ? 4.6 : 1.6), startAt = (e, way) => e.city || (way > 0 ? e.a : e.b).city ? 9 : (way > 0 ? Math.max(e.cut.right[0], e.cut.left[0]) : Math.max(e.cut.right[1], e.cut.left[1])) + 1;
 const closest = (x, z) => { let b = null, d = 1e9; for (const n of NET.nodes) { const q = (n.x - x) ** 2 + (n.z - z) ** 2; if (q < d) { d = q; b = n; } } return b; };
 // The street under or nearest to a point: { e, s (from its start), d (to its middle), x, z, dx, dz }
 export function nearest(x, z, ok) {

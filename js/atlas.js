@@ -27,7 +27,7 @@ export class Atlas {
     const west = [], east = []; for (let z = -262; z >= -900; z -= 5) { let a = -300, b = 330; while (a > -760 && hillHeight(a, z) > -1.5) a -= 4; while (b < 620 && hillHeight(b, z) > -1.5) b += 4; west.push([Math.max(a, stream(z) + 12), z]); east.push([b, z]); } poly(P.hills, [...west, ...east.reverse()]);
     poly(P.land, COASTS.harbor); poly(P.estates, COASTS.estates); for (const t of world.plots) turned(P.yards, [t.x, t.z, t.w + 3, t.d + 3, t.a]); P.city.rect(-344, -274, 688, 540);
     P.sand.moveTo(-344, 257); P.sand.lineTo(-344, 279); P.sand.quadraticCurveTo(-318, 308, -288, 309); P.sand.lineTo(288, 309); P.sand.quadraticCurveTo(318, 308, 344, 279); P.sand.lineTo(344, 257); P.sand.closePath();
-    for (let i = 0; i < COLS; i++) for (let j = 0; j < ROWS; j++) { const k = { park: P.park, downtown: P.shop }[zone(i, j)]; k?.rect(nodeX(i) + 8, nodeZ(j) + 8, 56, 56); } P.park.rect(-644, -154, 81, 80); P.park.rect(296, -274, 48, 82);
+    for (let i = 0; i < COLS; i++) for (let j = 0; j < ROWS; j++) { const k = { park: P.park, downtown: P.shop }[zone(i, j)]; k?.rect(nodeX(i) + 8, nodeZ(j) + 8, 56, 56); } P.park.rect(-644, -154, 81, 80); P.park.rect(296, -274, 48, 82); P.park.rect(-334, -243, 34, 503);
     for (const [x, z, r, p] of [[-36, 72, 13, P.pool], [470, -462, 17, P.pool], [321, -231, 15, P.sight], [-917, -577, 8, P.sight], [MILL.x, MILL.z, 8, P.sight]]) { p.moveTo(x + r, z); p.arc(x, z, r, 0, 7); }
     for (const t of world.plots) if (t.pool) turned(P.pool, [...t.P(-t.side * 3.7, -14.2), 10, 4.6, t.a]);
     for (const o of FLOORS) if (o.x0 < -859 || o.z0 > 226) P.deck.rect(o.x0, o.z0, o.x1 - o.x0, o.z1 - o.z0); P.deck.rect(-9, 258, 18, 134); P.deck.rect(9, 326, 37, 52); for (const r of RAMPS) turned(P.deck, [r.x, r.z, r.w, r.l, r.h]);
@@ -83,8 +83,10 @@ export class Atlas {
     if (kind === 'tree') { c.moveTo(x, y - 5.4); c.lineTo(x + 4.2, y + 1.8); c.lineTo(x - 4.2, y + 1.8); c.rect(x - .9, y + 1.4, 1.8, 3.2); } else if (kind === 'boat') { c.moveTo(x - 5, y + .8); c.lineTo(x + 5, y + .8); c.lineTo(x + 3, y + 4); c.lineTo(x - 3, y + 4); c.closePath(); c.rect(x - 2.6, y - 3.6, 5.2, 3.4); } else { c.roundRect(x - 5, y - 2.8, 10, 7, 1.4); c.rect(x - 1.8, y - 4.4, 3.6, 2); } c.fill(); if (kind === 'eye') { c.beginPath(); c.arc(x, y + .8, 2, 0, 7); c.fillStyle = col; c.fill(); }
   }
   // Where you are, and which way you look
-  you(c, x, y, turn, k, T) {
-    c.save(); c.translate(x, y); c.rotate(turn); c.scale(k, k); c.beginPath(); c.arc(0, 0, 12.5, 0, 7); c.fillStyle = '#fff'; c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 6; c.fill(); c.shadowBlur = 0; c.beginPath(); c.moveTo(0, -8.8); c.lineTo(6.6, 6.6); c.lineTo(0, 3.3); c.lineTo(-6.6, 6.6); c.closePath(); c.fillStyle = T.dot; c.fill(); c.restore();
+  // An arrow in a disc that points where something is heading: you in blue on white, a patrol car in white on its lights
+  you(c, x, y, turn, k, T) { this.arrow(c, x, y, turn, k, '#fff', T.dot); }
+  arrow(c, x, y, turn, k, disc, tip) {
+    c.save(); c.translate(x, y); c.rotate(turn); c.scale(k, k); c.beginPath(); c.arc(0, 0, 12.5, 0, 7); c.fillStyle = disc; c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 6; c.fill(); c.shadowBlur = 0; c.beginPath(); c.moveTo(0, -8.8); c.lineTo(6.6, 6.6); c.lineTo(0, 3.3); c.lineTo(-6.6, 6.6); c.closePath(); c.fillStyle = tip; c.fill(); if (tip === '#fff') { c.beginPath(); c.arc(0, 0, 11.7, 0, 7); c.lineWidth = 1.7; c.strokeStyle = '#fff'; c.stroke(); } c.restore();
   }
   // N, E, S and W go round the edge of the small map, each on the side it really is. [cx, cy] is where you are on it
   compass(c, turn, W, H, cx, cy, k, T) {
@@ -93,6 +95,8 @@ export class Atlas {
     for (const [t, x, z] of [['W', -1, 0], ['S', 0, 1], ['E', 1, 0], ['N', 0, -1]]) { const [X, Y] = edge(x, z); c.beginPath(); c.arc(X, Y, 15.5 * k, 0, 7); c.fillStyle = t === 'N' ? '#d93025' : '#ffffff'; c.fill(); c.lineWidth = 1.6 * k; c.strokeStyle = t === 'N' ? '#ffffff' : '#aab4be'; c.stroke(); c.fillStyle = t === 'N' ? '#ffffff' : '#2b333a'; c.font = `900 ${21 * k}px ${FONT}`; c.fillText(t, X, Y + 1.5 * k); }
   }
   // A pin that stands on its place. Returns the middle of its head
+  // A round badge with a car from the front, for the garages of the super cars. r: its radius
+  car(c, x, y, r, col) { c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = col; c.fill(); c.lineWidth = r * .17; c.strokeStyle = '#fff'; c.stroke(); c.translate(x, y); c.scale(r * .84, r * .84); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(-.38, -.42); c.lineTo(.38, -.42); c.lineTo(.56, -.04); c.lineTo(.7, .08); c.lineTo(.7, .5); c.lineTo(.4, .5); c.lineTo(.4, .34); c.lineTo(-.4, .34); c.lineTo(-.4, .5); c.lineTo(-.7, .5); c.lineTo(-.7, .08); c.lineTo(-.56, -.04); c.closePath(); c.moveTo(-.27, -.27); c.lineTo(-.38, -.04); c.lineTo(.38, -.04); c.lineTo(.27, -.27); c.closePath(); c.fill('evenodd'); c.restore(); }
   pin(c, x, y, r, col, label) {
     const h = r * 1.5; c.save(); c.translate(x, y); c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(0, 0, r * .5, r * .2, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-r * .25, -r * .5, -r, -h + r * .45, -r, -h); c.arc(0, -h, r, Math.PI, 0); c.bezierCurveTo(r, -h + r * .45, r * .25, -r * .5, 0, 0); c.closePath(); c.fillStyle = col; c.fill(); c.lineWidth = Math.max(1.6, r * .13); c.strokeStyle = '#fff'; c.stroke();
     c.fillStyle = '#fff'; c.font = `900 ${r * 1.2}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, 0, -h + r * .1); c.restore(); return [x, y - h];

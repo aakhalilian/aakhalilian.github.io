@@ -34,7 +34,7 @@ export function hillMesh() {
 export const MEADOW = `{
   float a=fbm(vWP.xz*.035), b=fbm(vWP.xz*.4), dry=smoothstep(.42,.72,a);
   vec3 grass=mix(vec3(.13,.31,.045),vec3(.34,.47,.075),dry)*(.78+.5*b); grass=mix(grass,vec3(.46,.52,.12),smoothstep(.62,.8,b)*.4);
-  float rock=smoothstep(.80,.66,vWN.y); grass=mix(grass,vec3(.30,.33,.22),rock*.6);
+  float rock=smoothstep(.80,.66,vWN.y); grass=mix(grass,vec3(.30,.33,.22),rock*(vWP.x>110.?.12:.6));
   if(vWP.z<-262.&&vWP.z>-585.){ float d=vWP.x-trackX(vWP.z), e=abs(d)+(b-.5)*1.5; vec3 dirt=mix(vec3(.44,.31,.19),vec3(.62,.49,.34),fbm(vWP.xz*1.3)); dirt=mix(dirt,vec3(.72,.66,.56),smoothstep(.76,.80,vnoise(vWP.xz*4.2))*.55);
     float rut=smoothstep(3.6,2.9,e)*mix(1.,smoothstep(.35,.85,e),.85); grass=mix(grass,dirt,rut); }
   if(abs(vWP.x)>338.||vWP.z<-600.){ float beach=1.-smoothstep(-.1,.85,vWP.y+(b-.5)*.9); if(vWP.x>300.&&vWP.z<-197.) beach*=smoothstep(352.,357.,vWP.x); if(vWP.x>343.&&(vWP.z>-185.||vWP.x>648.)) beach=0.; vec3 sand=mix(vec3(.62,.51,.33),vec3(.50,.40,.26),b); sand=mix(sand,sand*vec3(.62,.62,.68),1.-smoothstep(-1.45,-1.1,vWP.y)); grass=mix(grass,sand,beach); } // the shore: grass thins out into sand

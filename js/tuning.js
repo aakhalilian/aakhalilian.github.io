@@ -13,6 +13,8 @@ export const CLASSES = {
   economy: { ...CAR, brake: 26, response: 9.5, turn: 8.5, slide: .7, density: .9, tough: .9, roll: 1.2, dive: 1.15, spring: 10, engine: 'small' },
   sedan: { ...CAR },
   sport: { ...CAR, brake: 37, lock: .58, response: 13, turn: 10.5, slide: .5, density: .95, roll: .5, dive: .8, spring: 15, engine: 'sport' },
+  super: { ...CAR, brake: 44, lock: .58, response: 15, turn: 12, slide: .6, density: .95, tough: .85, roll: .35, dive: .6, spring: 18, engine: 'twelve' },
+  armour: { ...CAR, brake: 42, lock: .58, response: 12, turn: 10.5, slide: .5, density: 1.35, tough: 3, roll: .6, dive: 1.1, spring: 12, engine: 'beast' },
   muscle: { ...CAR, brake: 29, response: 8.5, turn: 7, slide: .34, density: 1.1, tough: 1.1, roll: 1.15, dive: 1.7, spring: 9, engine: 'v8' },
   electric: { ...CAR, brake: 33, coast: 4.2, response: 11, turn: 8.5, slide: .6, density: 1.25, roll: .7, dive: 1.1, spring: 12, engine: 'electric' },
   classic: { ...CAR, brake: 19, coast: 2, lock: .52, response: 5.5, turn: 5, slide: .5, density: 1.1, roll: 2.3, dive: 2.1, spring: 6, engine: 'cruiser' },
@@ -30,12 +32,12 @@ export const CLASSES = {
 };
 export const CLASS_OF = {
   hatch: 'economy', micro: 'economy', sedan: 'sedan', cab: 'sedan', wagon: 'sedan', crossover: 'suv', minivan: 'suv', suv: 'suv', bigsuv: 'suv',
-  coupe: 'sport', roadster: 'sport', muscle: 'muscle', ev: 'electric', classic: 'classic', pickup: 'truck', crew: 'truck', offroad: 'truck', van: 'truck', parcel: 'truck', icecream: 'truck',
-  box: 'heavy', bus: 'heavy', police: 'patrol', moto: 'motorcycle', scooter: 'scooter', bicycle: 'bicycle',
+  coupe: 'sport', roadster: 'sport', cabrio: 'sport', muscle: 'muscle', cascade: 'muscle', ev: 'electric', classic: 'classic', pickup: 'truck', crew: 'truck', offroad: 'truck', van: 'truck', parcel: 'truck', icecream: 'truck',
+  rosso: 'super', wedge: 'super', royal: 'super', papaya: 'super', bugmobile: 'armour', box: 'heavy', bus: 'heavy', police: 'patrol', moto: 'motorcycle', scooter: 'scooter', bicycle: 'bicycle',
 };
 
 // Which cars have nitro, and how it behaves. full: seconds in a full tank, refill: seconds to fill it, wait: pause before it refills, again: how full before it lights up again
-export const NITRO = { cars: ['coupe', 'roadster', 'muscle'], full: 3.4, refill: 9, wait: 1.3, again: .2, pow: 2, top: 1.28 };
+export const NITRO = { cars: ['coupe', 'roadster', 'cabrio', 'muscle', 'cascade', 'rosso', 'wedge', 'royal', 'papaya', 'bugmobile'], full: 3.4, refill: 9, wait: 1.3, again: .2, pow: 2, top: 1.28 };
 
 // Damage. A blow of strength 0 to 1 costs scale * blow ^ curve of a car's health (1 = as new); blows under least cost nothing.
 // Below critical the engine fades out over fade seconds, and the car rolls to a stop.
@@ -49,6 +51,8 @@ export const ENGINES = {
   truck: { cyl: 6, idle: 640, red: 4400, gears: 5, cut: 620, rumble: .7, rasp: .2, gain: 1.1, harm: [1, .8, .4, .2, .1] },
   diesel: { cyl: 6, idle: 560, red: 2500, gears: 6, cut: 820, rumble: .85, rasp: .5, gain: 1.15, harm: [1, .9, .7, .5, .4, .3, .2], clatter: true },
   sport: { cyl: 6, idle: 950, red: 8400, gears: 6, cut: 2300, rumble: .3, rasp: .26, gain: 1.05, harm: [1, .7, .6, .45, .3, .2, .14] },
+  twelve: { cyl: 12, idle: 1050, red: 9000, gears: 7, cut: 2700, rumble: .18, rasp: .3, gain: 1.15, harm: [1, .55, .75, .5, .42, .3, .22, .16] },
+  beast: { cyl: 8, idle: 520, red: 5200, gears: 5, cut: 980, rumble: 1.1, rasp: .55, gain: 1.35, harm: [1, .95, .6, .5, .3, .22, .12] },
   v8: { cyl: 8, idle: 680, red: 6300, gears: 5, cut: 1250, rumble: 1, rasp: .3, gain: 1.2, harm: [1, .85, .5, .35, .2, .12] },
   cruiser: { cyl: 8, idle: 560, red: 4500, gears: 3, cut: 640, rumble: .8, rasp: .12, gain: .95, harm: [1, .7, .25, .1] },
   patrol: { cyl: 6, idle: 750, red: 6600, gears: 6, cut: 1300, rumble: .5, rasp: .2, gain: 1, harm: [1, .7, .4, .25, .12] },
@@ -103,7 +107,7 @@ export const POLICE = {
 };
 
 // Street races. cars: who accepts, reach: how close you must pull up, gates: most checkpoints, skill: slowest and quickest drivers, rest: seconds before the same car races again
-export const STREET = { cars: ['coupe', 'roadster', 'muscle', 'ev'], reach: 12, gates: 10, skill: [.84, 1], rest: 90 };
+export const STREET = { cars: ['coupe', 'roadster', 'cabrio', 'muscle', 'cascade', 'ev'], reach: 12, gates: 10, skill: [.84, 1], rest: 90 };
 
 // Talking to people
 // reach: how close you need to be, leave: how far before the chat ends, memory: how many exchanges they remember, patience: seconds to wait for the language model before using a written answer
@@ -151,6 +155,13 @@ export const SCREEN = { from: .2, hold: [1, 1.7], reach: [.42, .85], strength: [
 
 // How people move. arms: how far they swing, sway: how much the hips go from side to side (1 is what is measured on real people)
 export const GAIT = { arms: 1, sway: 1 };
+
+// Bodies, see bodies.js. r: how wide people are (radius, metres), see: how far ahead they look for others to walk round, quick: how fast they step aside, aside: how far from their line at most,
+// feel: how fast you have to bump into them before they stagger (metres a second), far: people further away than this are left alone
+export const BODY = { r: .255, see: 2.6, quick: .95, aside: .95, feel: 1.1, far: 75 };
+
+// Getting out of the way, see dodge.js. nerve: how many seconds before it hits them people move, margin: how close beside its path is still too close (metres), calm: below this speed they only step aside, angry: how many shake a fist afterwards
+export const DODGE = { nerve: [.8, 1.25], margin: .7, calm: 3.5, angry: .35 };
 
 // Planes you can fly. stall: the slowest a wing still carries it (m/s), top: the fastest it goes level, push: how hard the engine pulls (m/s2), cruise: power when you let go of everything, spool: how fast the engine answers
 //   pitch, roll: how fast the nose and the wings follow (radians a second), steep: how steeply it climbs or dives, bank: how far it leans in a turn, agile: turns tighter than a real one, load: the most a wing takes, in times its weight, glide: how steeply it comes down while you hold the brakes

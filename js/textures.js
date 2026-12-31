@@ -25,64 +25,51 @@ function tex(c, { srgb = true, repeat = true } = {}) {
   return t;
 }
 
-// One facade tile is 8 windows wide and 8 floors tall.
-// Returns colour, lit-window and roughness maps that line up with each other.
-export function facade(style, seed) {
-  const S = 512, N = 8, cell = S / N, r = rng(seed);
-  const [cc, c] = canvas(S, S), [ec, e] = canvas(S, S), [rc, g] = canvas(S, S);
-  c.fillStyle = '#fff'; c.fillRect(0, 0, S, S);
-  e.fillStyle = '#000'; e.fillRect(0, 0, S, S);
-  g.fillStyle = 'rgb(0,225,0)'; g.fillRect(0, 0, S, S);
+// One facade tile is 8 bays wide and 8 floors tall (a bay is 3.2 m, a floor 3.4 m). Each bay holds real panes: how many, how big and what shape depends on the kind of building and on the column it is in.
+// Returns a colour map and a roughness map. Glass is what is smooth; which rooms are lit is worked out in the shader (rooms, in world.js).
+// A pane: [x, y, w, h, shape] in 64ths of a bay from its top left corner. shape: 1 = flat arch, 2 = round arch, 3 = porthole, 4 = with a sash bar, 5 = in small squares
+const PANES = {
+  glass: (i, j) => j === 6 ? [] : [0, 1, 2, 3].map(k => [k * 16 + 1, 2, 14, 45]), // a glass curtain, with one floor of machines
+  dark: i => i % 4 === 3 ? [[4, 6, 16, 38], [44, 6, 16, 38]] : [0, 1, 2].map(k => [k * 21 + 2, 6, 17, 38]),
+  strip: i => i % 2 ? [[0, 15, 25, 29], [27, 15, 10, 29], [39, 15, 25, 29]] : [[0, 15, 10, 29], [12, 15, 40, 29], [54, 15, 10, 29]],
+  grid: i => i % 4 === 1 ? [[13, 13, 38, 34]] : [[7, 13, 20, 34, 4], [37, 13, 20, 34, 4]],
+  pier: i => i % 2 ? [[10, 6, 11, 44, 4], [26, 6, 11, 44, 4], [42, 6, 11, 44, 4]] : [[14, 6, 14, 44, 4], [36, 6, 14, 44, 4]],
+  chicago: i => i % 4 === 2 ? [[8, 10, 13, 36, 4], [25, 10, 13, 36, 4], [42, 10, 13, 36, 4]] : [[5, 10, 10, 36, 4], [17, 10, 30, 36], [49, 10, 10, 36, 4]],
+  brick: (i, j) => i % 4 === 2 ? [[21, 13, 22, 36, j % 4 === 3 ? 2 : 1]] : [[9, 13, 17, 36, 1], [38, 13, 17, 36, 1]],
+  stucco: i => [[[10, 14, 18, 32, 4], [36, 14, 18, 32, 4]], [[17, 8, 30, 49, 4]], [[25, 16, 14, 17]], [[8, 14, 12, 32], [23, 14, 18, 32], [44, 14, 12, 32]]][i % 4],
+  loft: i => i % 4 === 0 ? [[7, 8, 22, 44, 5], [35, 8, 22, 44, 5]] : [[7, 8, 50, 44, 5]],
+  deco: i => [[[4, 18, 26, 28], [34, 18, 26, 28]], [[4, 18, 56, 28]], [[22, 20, 20, 20, 3]], [[4, 18, 56, 28]]][i % 4],
+};
+export function facade(style, seed, S = 1024) {
+  const N = 8, U = S / 512, r = rng(seed), [cc, c] = canvas(S, S), [rc, g] = canvas(S, S); for (const q of [c, g]) q.scale(U, U);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 512, 512); g.fillStyle = 'rgb(0,225,0)'; g.fillRect(0, 0, 512, 512); const frame = { grid: 1, brick: 1, stucco: 1, loft: 1, deco: 1, chicago: 1 }[style];
+  if (style === 'brick') { for (let y = 0; y < 512; y += 8) for (let x = (y / 8 % 2) * 8 - 8; x < 512; x += 16) { const v = 205 + r() * 50; c.fillStyle = `rgb(${v},${v * .97},${v * .95})`; c.fillRect(x, y, 15, 7); } }
+  else for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(0,0,0,${r() * .035})`; c.fillRect(r() * 512, r() * 512, 2 + r() * 50, 2 + r() * 18); }
+  const shape = (q, x, y, w, h, k, o = 0) => { q.beginPath(); if (k === 3) q.arc(x + w / 2, y + h / 2, w / 2 + o, 0, 7); else if (k === 2) { q.moveTo(x - o, y + h + o); q.lineTo(x - o, y + w / 2); q.arc(x + w / 2, y + w / 2, w / 2 + o, Math.PI, 0); q.lineTo(x + w + o, y + h + o); } else if (k === 1) { q.moveTo(x - o, y + h + o); q.lineTo(x - o, y + 3 - o); q.quadraticCurveTo(x + w / 2, y - 3 - o, x + w + o, y + 3 - o); q.lineTo(x + w + o, y + h + o); } else q.rect(x - o, y - o, w + o * 2, h + o * 2); q.closePath(); q.fill(); };
+  const both = (col, x, y, w, h) => { c.fillStyle = col; c.fillRect(x, y, w, h); g.fillStyle = 'rgb(0,200,0)'; g.fillRect(x, y, w, h); };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const X = i * 64, Y = j * 64, panes = PANES[style](i, j);
+    // What lies between the windows
+    if (style === 'glass') { c.fillStyle = 'rgba(52,72,92,.4)'; c.fillRect(X, Y, 64, 64); c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(X, Y + 48, 64, 2); c.fillRect(X, Y + 62, 64, 1); if (!panes.length) for (let k = 0; k < 12; k++) { c.fillStyle = k % 2 ? 'rgba(10,14,18,.65)' : 'rgba(190,200,208,.25)'; c.fillRect(X, Y + 2 + k * 5, 64, 3); } }
+    if (style === 'dark') { c.fillStyle = 'rgba(16,18,22,.26)'; c.fillRect(X, Y, 64, 64); c.fillStyle = 'rgba(255,255,255,.17)'; c.fillRect(X, Y + 47, 64, 2); if (i % 4 === 3) { c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(X + 24, Y, 16, 64); } }
+    if (style === 'pier') { for (const [x, , w] of panes) { c.fillStyle = 'rgba(44,38,34,.6)'; c.fillRect(X + x - 1.5, Y, w + 3, 64); c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(X + x, Y + 54, w, 6); } c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(X + (i % 2 ? 23 : 31), Y, 2, 64); c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(X, Y, 2, 64); }
+    if (style === 'deco') { c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(X, Y + 13, 64, 3); c.fillRect(X, Y + 48, 64, 3); }
+    if (style === 'strip') { c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(X, Y + 13, 64, 33); c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(X, Y + 46, 64, 2); }
+    if (style === 'stucco' && i % 4 === 1) { c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(X + 10, Y + 58, 44, 3); c.fillStyle = 'rgba(30,32,36,.7)'; for (let k = 0; k < 9; k++) c.fillRect(X + 11 + k * 5, Y + 44, 1.2, 14); c.fillRect(X + 10, Y + 43, 44, 1.6); }
+    for (const [x, y, w, h, k] of panes) {
+      const px = X + x, py = Y + y, v = r() * 20, grad = c.createLinearGradient(0, py, 0, py + h);
+      if (frame) { c.fillStyle = 'rgba(0,0,0,.3)'; shape(c, px, py, w, h, k, 2.6); if (k !== 3) { c.fillStyle = 'rgba(255,255,255,.78)'; c.fillRect(px - 3.5, py + h + 1.5, w + 7, 3.4); } } if (k === 1 || k === 2) { c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(px - 2, py - 6, w + 4, k === 1 ? 3 : 0); }
+      const sky = style === 'glass' ? 1.55 + r() * .75 : style === 'dark' ? 1.15 + r() * .4 : 1; /* glass towers mirror the sky, every pane a little differently */ for (const [o, a, b, d] of [[0, 60, 78, 98], [.55, 40, 52, 68], [1, 30, 40, 54]]) grad.addColorStop(o, `rgb(${(a + v) * sky},${(b + v) * sky},${(d + v) * sky})`); c.fillStyle = grad; shape(c, px, py, w, h, k); g.fillStyle = 'rgb(0,34,0)'; shape(g, px, py, w, h, k);
+      if (r() < (style === 'glass' ? .1 : .26) && k !== 3) { const b = h * (.15 + r() * .5); c.fillStyle = `rgba(226,220,205,${style === 'glass' ? .3 : .62})`; c.fillRect(px + .5, py + (k === 2 ? w / 2 : k === 1 ? 2 : 0), w - 1, b * (k === 2 ? .5 : 1)); g.fillStyle = 'rgb(0,104,0)'; g.fillRect(px + .5, py + (k === 2 ? w / 2 : k === 1 ? 2 : 0), w - 1, b * (k === 2 ? .5 : 1)); } // a blind: light still comes through
+      const bar = style === 'loft' ? 'rgb(44,46,49)' : style === 'dark' || style === 'glass' ? 'rgb(32,38,44)' : 'rgb(222,220,212)'; if (k === 4 || k === 1) both(bar, px, py + h * .46, w, 1.6); if (k === 2) both(bar, px + w / 2 - .8, py + w / 2, 1.6, h - w / 2); if (k === 5) { const n = Math.round(w / 11); for (let q = 1; q < n; q++) both(bar, px + w * q / n - .7, py, 1.4, h); for (let q = 1; q < 4; q++) both(bar, px, py + h * q / 4 - .7, w, 1.4); }
+    }
+  }
+  return { map: tex(cc), roughnessMap: tex(rc, { srgb: false }) };
+}
 
-  if (style === 'brick') {
-    for (let y = 0; y < S; y += 8) for (let x = (y / 8 % 2) * 8 - 8; x < S; x += 16) {
-      const v = 205 + r() * 50;
-      c.fillStyle = `rgb(${v},${v * .97},${v * .95})`; c.fillRect(x, y, 15, 7);
-    }
-  } else {
-    for (let i = 0; i < 900; i++) {
-      c.fillStyle = `rgba(0,0,0,${r() * .035})`; c.fillRect(r() * S, r() * S, 2 + r() * 50, 2 + r() * 18);
-    }
-  }
-  const box = {
-    glass: [2, 3, cell - 4, cell - 9], grid: [13, 12, cell - 26, cell - 24],
-    strip: [0, 16, cell, cell - 34], brick: [18, 13, cell - 36, cell - 24], stucco: [16, 16, cell - 32, cell - 34],
-    pier: [19, 5, cell - 38, cell - 22], chicago: [5, 11, cell - 10, cell - 26], dark: [5, 5, cell - 10, cell - 20], loft: [8, 7, cell - 16, cell - 18], deco: [7, 18, cell - 14, cell - 36],
-  }[style];
-  const litShare = { glass: .34, grid: .4, strip: .3, brick: .42, stucco: .46, pier: .44, chicago: .42, dark: .36, loft: .46, deco: .56 }[style];
-  const warm = ['#ffd08a', '#ffc070', '#ffe2b0', '#ffb35c'], cool = ['#cfe6ff', '#e9f3ff', '#ffe9c7', '#ffd9a0'];
-  for (let j = 0; j < N; j++) {
-    const floorLit = style === 'glass' || style === 'strip' ? (r() < .22 ? .85 : litShare * .6) : litShare;
-    for (let i = 0; i < N; i++) {
-      const [bx, by, w, h] = box, x = i * cell + bx, y = j * cell + by;
-      const k = r() * 16;
-      const grad = c.createLinearGradient(0, y, 0, y + h);
-      grad.addColorStop(0, `rgb(${58 + k},${74 + k},${92 + k})`);
-      grad.addColorStop(1, `rgb(${34 + k},${44 + k},${58 + k})`);
-      if (style === 'brick' || style === 'grid' || style === 'stucco') {
-        c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(x - 3, y - 3, w + 6, h + 6);
-        c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(x - 4, y + h + 2, w + 8, 4);
-      }
-      if (style === 'pier') { c.fillStyle = 'rgba(40,34,30,.62)'; c.fillRect(x - 2, j * cell, w + 4, cell); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x - 5, j * cell, 3, cell); } if (style === 'loft') { c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(x - 3, y - 3, w + 6, h + 6); c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(x - 4, y + h + 2, w + 8, 4); } if (style === 'deco') { c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(i * cell, y - 5, cell, 3); c.fillRect(i * cell, y + h + 3, cell, 3); }
-      c.fillStyle = grad; c.fillRect(x, y, w, h);
-      g.fillStyle = 'rgb(0,34,0)'; g.fillRect(x, y, w, h);
-      if (style === 'chicago' || style === 'loft') { c.fillStyle = style === 'loft' ? 'rgba(30,32,34,.9)' : 'rgba(240,236,226,.9)'; for (const q of style === 'loft' ? [.25, .5, .75] : [.24, .76]) c.fillRect(x + w * q - 1, y, 2, h); if (style === 'loft') for (const q of [.33, .66]) c.fillRect(x, y + h * q - 1, w, 2); }
-      else if (style !== 'strip' && style !== 'glass' && style !== 'dark') {
-        c.fillStyle = 'rgba(235,235,230,.8)'; c.fillRect(x + w / 2 - 1, y, 2, h);
-      }
-      if (r() < .25 && style !== 'glass') { // blinds
-        c.fillStyle = 'rgba(226,220,205,.75)'; c.fillRect(x, y, w, h * (.2 + r() * .5));
-      }
-      if (r() < floorLit) {
-        const pal = style === 'glass' || style === 'strip' ? cool : warm;
-        e.globalAlpha = .35 + r() * .65; e.fillStyle = pal[(r() * pal.length) | 0];
-        e.fillRect(x, y, w, h); e.globalAlpha = 1;
-        if (style !== 'strip' && style !== 'glass') { e.fillStyle = '#000'; e.fillRect(x + w / 2 - 1, y, 2, h); }
-        if (r() < .3) { e.fillStyle = 'rgba(0,0,0,.6)'; e.fillRect(x + r() * w * .6, y + h * .45, w * .25, h * .55); }
-      }
-    }
-  }
-  return { map: tex(cc), emissiveMap: tex(ec), roughnessMap: tex(rc, { srgb: false }) };
+// Floodlights at the foot of a wall: four beams that fade on their way up
+export function uplight() {
+  const [c, g] = canvas(256, 128), d = g.createImageData(256, 128); for (let y = 0; y < 128; y++) for (let x = 0; x < 256; x++) { const v = 1 - (y + .5) / 128, u = Math.abs((x / 64) % 1 - .5) * 2, beam = Math.exp(-Math.pow(u / (.28 + v * .75), 2)), i = (y * 256 + x) * 4, k = 255 * Math.pow(1 - v, 1.5) * (.3 + .7 * beam); d.data[i] = d.data[i + 1] = d.data[i + 2] = k; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); const t = tex(c); t.wrapT = THREE.ClampToEdgeWrapping; return t;
 }
 
 export function asphalt() {

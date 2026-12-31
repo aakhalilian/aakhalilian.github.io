@@ -10,7 +10,7 @@ const pick = a => a[(Math.random() * a.length) | 0], wrap = a => Math.atan2(Math
 class Bag { constructor() { this.used = new Map(); } draw(list) { let u = this.used.get(list); if (!u || u.size >= list.length) { const last = u?.last; u = new Set(); if (list.length > 1 && last !== undefined) { u.skip = last; } this.used.set(list, u); } let free = list.filter(q => !u.has(q) && q !== u.skip); if (!free.length) free = list.filter(q => !u.has(q)); const c = pick(free); u.add(c); u.last = c; u.skip = undefined; return c; } }
 
 // Everyone gets a name, a job and a temper the first time you come near
-export function profile(p) { if (p.role) return p.role; const old = p.kind.startsWith('old'), o = pick(PEOPLE[old ? 'old' : 'young']); return p.role = { ...o, name: pick(NAMES[p.kind]), met: 0, asked: new Set() }; }
+export function profile(p) { if (p.role) return p.role; const old = p.kind.startsWith('old'), o = pick(PEOPLE[p.group || (old ? 'old' : 'young')]); return p.role = { ...o, name: pick(NAMES[p.kind]), met: 0, asked: new Set() }; }
 
 /* ---------- the language model ---------- */
 class Brain {
@@ -38,36 +38,61 @@ export function tidy(x, line = '') {
   if (s.length < 14 || s.split(' ').length < 4 || (s.match(/["“”]/g) || []).length % 2 || /(\.{3}|…)["'”]?$/.test(s) || /witty|software jokes|seaside town life|\b(iphone|ipad|apple|google|android|microsoft|windows \d+|amazon|facebook|instagram|twitter|tesla|starbucks|netflix|openai|chatgpt)\b/i.test(s) || s === line || /\b(\w+ blocks?|north|south|east|west|turn (left|right)|(street|avenue|boulevard))\b/i.test(s) || /https?:|www\.|[<>{}[\]*#_|]|\b(AI|language model|assistant|chatbot|prompt|years? old|sorry, but|i can(no|')t (help|answer|assist))\b|\b(kill|murder|suicide|drugs?|cocaine|weapons?|guns?|rape|sex\w*|nude|porn|nazi|terror\w*|racis\w*|damn|shit|fuck\w*|bitch\w*|whore|slut|kids?|child\w*)\b/i.test(s)) return null; return s;
 }
 
+/* ---------- the chat window ---------- */
+// A small portrait in the colours they really wear
+const css = c => typeof c === 'number' ? '#' + c.toString(16).padStart(6, '0') : c, ME = ['#c98f68', '#f0a51e', '#2c3a55', '#1d1613'];
+function portrait(c, [skin, top, , hair], seed, woman, old) {
+  const g = c.getContext('2d'), S = c.width / 80, dot = (x, y, w, h, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(x, y, w, h, 0, 0, 7); g.fill(); }; g.setTransform(S, 0, 0, S, 0, 0); g.fillStyle = `hsl(${seed * 57 % 360} 42% 78%)`; g.fillRect(0, 0, 80, 80);
+  if (woman) { g.fillStyle = css(hair); g.beginPath(); g.roundRect(20, 16, 40, 48, 18); g.fill(); } dot(40, 88, 30, 27, css(top)); g.fillStyle = css(skin); g.fillRect(34, 50, 12, 15); dot(40, 39, 16, 19, css(skin)); g.fillStyle = css(hair); g.beginPath(); g.ellipse(40, 32, 18, old ? 14 : 17, 0, Math.PI * 1.02, Math.PI * 1.98); g.quadraticCurveTo(46, 24, 38, 27); g.quadraticCurveTo(28, 25, 22.5, 34); g.fill();
+  for (const x of [34, 46]) dot(x, 41, 2, 2.4, '#1c1410'); g.strokeStyle = 'rgba(70, 25, 15, .75)'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.arc(40, 46, 5.5, .35, Math.PI - .35); g.stroke(); return c;
+}
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const DOTS = '<span class="t-dots" aria-label="Typing"><i></i><i></i><i></i></span>';
+
 /* ---------- conversations ---------- */
 export class Talk {
   constructor(game, el) {
     this.g = game; this.el = el; this.state = 'idle'; this.near = null; this.bag = new Bag(); this.topics = new Bag(); this.brain = new Brain(bad => { this.model(); if (bad) game.on.toast('No luck with the model, sticking to the script'); }); this.v = new THREE.Vector3(); this.$ = q => el.querySelector(q);
-    this.past = []; this.input = this.$('#t-input'); this.$('.t-form').addEventListener('submit', e => { e.preventDefault(); this.type(this.input.value); });
+    this.past = []; this.pen = null; this.pane = this.$('.t-log'); this.pane.addEventListener('click', () => this.flush()); this.input = this.$('#t-input'); this.$('.t-form').addEventListener('submit', e => { e.preventDefault(); this.type(this.input.value); });
     el.addEventListener('click', e => { const a = e.target.closest('[data-say]')?.dataset.say; if (a) this.choose(a); });
     addEventListener('keydown', e => { if (!this.active || game.paused || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return; if (e.target === this.input && e.code !== 'Escape') return; if ((e.code === 'Digit3' || e.code === 'Numpad3') && !this.$('.t-form').hidden) { e.preventDefault(); return this.input.focus(); } const a = { Digit1: 'greet', Numpad1: 'greet', Digit2: 'ask', Numpad2: 'ask', Escape: 'bye' }[e.code]; if (a) { e.preventDefault(); this.choose(a); } });
   }
   get active() { return this.state !== 'idle'; }
-  choose(a) { if (a === 'bye') this.close(); else if (a === 'model') { const b = this.brain; if (b.state === 'loading') { if (performance.now() - b.since > 800) { b.stop(); this.model(); } } else b.load(); } else if (this.state === 'open') a === 'greet' ? this.greet() : this.ask(); }
+  choose(a) { if (a === 'bye') this.close(); else if (a === 'model') { const b = this.brain; if (b.state === 'loading') { if (performance.now() - b.since > 800) { b.stop(); this.model(); } } else b.load(); } else if (this.state === 'open') { this.flush(); a === 'greet' ? this.greet() : this.ask(); } }
 
   // Every frame: who is close enough, and where their prompt goes
   update(dt) {
     const g = this.g, p = g.p; if (this.active) { const d = Math.hypot(this.who.x - p.x, this.who.z - p.z); if (p.car || g.away || g.police.wanted || g.locked || d > TALK.leave || this.who.hop > 0) return this.close(); this.face(dt); return; }
-    let best = null, bd = TALK.reach; if (!p.car && !g.away && !g.near && !g.locked && !g.police.wanted && !g.race && !g.sinking) for (const q of [...g.crowd.p, ...g.beach.p, ...g.corner.p]) { if (q.hop > 0 || q.beach && (!q.on || q.G?.live) || Math.abs(q.x - p.x) > bd || Math.abs(q.z - p.z) > bd || Math.abs(q.y - p.y) > 1) continue; const d = Math.hypot(q.x - p.x, q.z - p.z) - (q === this.near ? .35 : 0); if (d < bd && Math.hypot(q.x - p.x, q.z - p.z) < TALK.reach) { bd = d; best = q; } }
+    let best = null, bd = TALK.reach; if (!p.car && !g.away && !g.near && !g.locked && !g.police.wanted && !g.race && !g.sinking) for (const q of [...g.crowd.p, ...g.beach.p, ...g.corner.p, ...g.airfield.p, ...g.afloat.p]) { if (q.hop > 0 || q.on === false || q.beach && (!q.on || q.G?.live) || Math.abs(q.x - p.x) > bd || Math.abs(q.z - p.z) > bd || Math.abs(q.y - p.y) > 1) continue; const d = Math.hypot(q.x - p.x, q.z - p.z) - (q === this.near ? .35 : 0); if (d < bd && Math.hypot(q.x - p.x, q.z - p.z) < TALK.reach) { bd = d; best = q; } }
     if (this.near && this.near !== best) this.near.curious = false; this.near = best; if (best) { profile(best); best.curious = true; } // they slow down for you
   }
   // You turn to each other, and the camera settles beside you
-  face(dt) { const g = this.g, w = g.walker, q = this.who, a = Math.atan2(q.x - w.x, q.z - w.z), k = Math.min(1, dt * 6), L = g.look; w.h += wrap(a - w.h) * k; q.hold = Math.atan2(w.x - q.x, w.z - q.z); q.says = Math.max(0, (q.says || 0) - dt); L.yaw += wrap(a + .5 - L.yaw) * Math.min(1, dt * 4); L.pitch += (-.02 - L.pitch) * Math.min(1, dt * 4); L.idle = 0; }
+  face(dt) { const g = this.g, w = g.walker, q = this.who, a = Math.atan2(q.x - w.x, q.z - w.z), k = Math.min(1, dt * 6), L = g.look; w.h += wrap(a - w.h) * k; q.hold = Math.atan2(w.x - q.x, w.z - q.z); q.says = Math.max(0, (q.says || 0) - dt); L.yaw += wrap(a + .5 - L.yaw) * Math.min(1, dt * 4); L.pitch += (-.02 - L.pitch) * Math.min(1, dt * 4); L.idle = 0; this.write(dt); }
 
   open() {
-    if (this.active || !this.near) return; const g = this.g, q = this.who = this.near, r = q.role; this.near = null; q.curious = false; this.state = 'open'; this.turn = (this.turn || 0) + 1; this.was = { yaw: g.look.yaw, pitch: g.look.pitch }; this.past = []; this.now = null; this.log(); this.input.value = ''; g.keys.clear(); Object.assign(g.touch, { x: 0, y: 0, gas: 0, brake: 0, hand: 0 }); q.hold = Math.atan2(g.walker.x - q.x, g.walker.z - q.z);
-    this.$('.t-name').textContent = r.name; this.$('.t-job').textContent = r.job[0].toUpperCase() + r.job.slice(1); this.say('', r.met ? 'They remember you.' : 'They stop and look up.', true); this.el.hidden = false; document.body.classList.add('talking'); this.model(); this.$('[data-say=greet]').focus({ preventScroll: true }); this.brain.able().then(ok => { if (ok && this.brain.remembered) this.brain.load(); this.model(); });
+    if (this.active || !this.near) return; const g = this.g, q = this.who = this.near, r = q.role; this.near = null; q.curious = false; this.state = 'open'; this.turn = (this.turn || 0) + 1; this.was = { yaw: g.look.yaw, pitch: g.look.pitch }; this.past = []; this.now = null; this.input.value = ''; g.keys.clear(); Object.assign(g.touch, { x: 0, y: 0, gas: 0, brake: 0, hand: 0 }); q.hold = Math.atan2(g.walker.x - q.x, g.walker.z - q.z);
+    this.$('.t-name').textContent = r.name; this.$('.t-job').textContent = r.job[0].toUpperCase() + r.job.slice(1); const woman = /woman/.test(q.kind), old = q.kind.startsWith('old'), seed = [...r.name].reduce((a, c) => a + c.charCodeAt(0), 0); this.face1 = c => portrait(c, q.who?.cols || ME, seed, woman, old); this.face1(this.$('.t-face'));
+    this.pane.replaceChildren(); r.chat ||= []; for (const m of r.chat) this.post(m.me, m.text, m.time, true); this.pane.append(el('div', 't-note', r.met ? 'They remember you' : 'They stop and look up')); this.el.classList.remove('busy'); this.down(); this.el.hidden = false; document.body.classList.add('talking'); this.model(); this.$('[data-say=greet]').focus({ preventScroll: true }); this.brain.able().then(ok => { if (ok && this.brain.remembered) this.brain.load(); this.model(); });
   }
   close() {
-    if (!this.active) return; const g = this.g; this.state = 'idle'; this.turn++; if (this.who) { this.who.hold = null; this.who.says = 0; this.who.curious = false; this.who.role.met++; } this.who = null; if (!g.p.car) { g.look.yaw = this.was.yaw; g.look.pitch = this.was.pitch; g.look.idle = 0; } g.keys.clear(); this.input.blur(); this.past = []; this.el.hidden = true; document.body.classList.remove('talking'); this.on?.();
+    if (!this.active) return; this.flush(); const g = this.g; this.state = 'idle'; this.dots = null; this.turn++; if (this.who) { this.who.hold = null; this.who.says = 0; this.who.curious = false; this.who.role.met++; } this.who = null; if (!g.p.car) { g.look.yaw = this.was.yaw; g.look.pitch = this.was.pitch; g.look.idle = 0; } g.keys.clear(); this.input.blur(); this.past = []; this.el.hidden = true; document.body.classList.remove('talking'); this.on?.();
   }
-  say(you, them, quiet) { const y = this.$('.t-you'), t = this.$('.t-them'); y.hidden = !you; y.textContent = you; t.textContent = them; t.classList.toggle('aside', !!quiet); this.el.classList.toggle('busy', this.state === 'thinking'); if (!quiet && this.who) this.who.says = 1.2 + them.length * .035; }
+  down() { this.pane.scrollTop = this.pane.scrollHeight; }
+  // One message in the window. Gives back the paragraph, so it can be written letter by letter
+  post(me, text, time = this.g.sky.clock, old = false) {
+    const m = el('div', 't-msg' + (me ? ' me' : '') + (old ? ' old' : '')), h = el('header'), c = el('canvas'), t = el('p', '', text); c.width = c.height = 72; me ? portrait(c, ME, 5, false, false) : this.face1(c); h.append(el('b', '', me ? 'You' : this.who.role.name), el('time', '', time)); m.append(c, h, t); this.pane.append(m); while (this.pane.children.length > 60) this.pane.firstChild.remove(); this.down(); return t;
+  }
+  keep(me, text) { const c = this.who.role.chat; c.push({ me, text, time: this.g.sky.clock }); if (c.length > 8) c.splice(0, c.length - 8); }
+  // Their answer: first the three dots, then the words at the speed of somebody quick with their thumbs. think: the dots stay until the line is there
+  answering(line) { const p = this.dots || this.post(false, ''); this.dots = null; this.pen = { p, line, n: 0, wait: this.g.calm ? 0 : .35 + Math.min(.75, line.length * .007) }; if (!p.firstChild) p.innerHTML = DOTS; this.down(); this.keep(false, line); this.$('.t-live').textContent = `${this.who.role.name}: ${line}`; }
+  write(dt) {
+    const w = this.pen; if (!w) return; if (this.g.calm) return this.flush(); if ((w.wait -= dt) > 0) return; if (!w.n) { w.p.textContent = ''; w.p.className = 't-typing'; this.who.says = w.line.length / 46 + .5; }
+    w.n = Math.min(w.line.length, w.n + dt * 46); const n = Math.floor(w.n); if (n !== w.shown) { w.shown = n; const near = this.pane.scrollHeight - this.pane.scrollTop - this.pane.clientHeight < 60; w.p.textContent = w.line.slice(0, n); if (near) this.down(); } if (n >= w.line.length) this.flush();
+  }
+  // Show the whole line at once: after a click, or when you are already asking the next thing
+  flush() { const w = this.pen; if (!w) return; this.pen = null; w.p.className = ''; w.p.textContent = w.line; this.down(); }
   model() {
-    const b = this.$('[data-say=model]'), s = this.brain.state; this.$('.t-form').hidden = s !== 'ready'; b.hidden = this.brain.ok !== true || s === 'no' || s === 'ready' && this.past.length > 0; b.disabled = s === 'ready'; b.querySelector('b').textContent = { off: this.brain.failed ? 'Try the download again' : 'Let them improvise', loading: `Downloading ${this.brain.progress}%`, ready: 'They are improvising' }[s] || ''; b.querySelector('span').textContent = { off: 'Then you can type your own questions. Downloads a small language model once (273 MB) that runs on your device.', loading: 'Keep chatting. When it is done you can type your own questions. Press here to stop it.', ready: 'Ask them anything. The answers are written on your device, and nothing you type leaves it.' }[s] || '';
+    const b = this.$('[data-say=model]'), s = this.brain.state; this.$('.t-form').hidden = s !== 'ready'; b.hidden = this.brain.ok !== true || s === 'no' || s === 'ready' && this.past.length > 0; b.disabled = s === 'ready'; b.classList.toggle('on', s === 'loading'); this.el.classList.toggle('going', !!this.now); /* the offer is short once you are talking */ b.querySelector('b').textContent = { off: this.brain.failed ? 'Try the download again' : 'Let them improvise', loading: `Downloading ${this.brain.progress}%`, ready: 'They are improvising' }[s] || ''; b.querySelector('span').textContent = { off: 'Then you can type your own questions. Downloads a small language model once (273 MB) that runs on your device.', loading: 'Keep chatting. When it is done you can type your own questions. Press here to stop it.', ready: 'Ask them anything. The answers are written on your device, and nothing you type leaves it.' }[s] || '';
   }
 
   /* ---------- what they say ---------- */
@@ -100,10 +125,8 @@ export class Talk {
     if (named) return this.reply(q, this.way(named.slug)); if (spot) return this.reply(q, this.point(spot)); const f = FACTS.find(f => f.when.test(q)); if (!f) return this.reply(q, this.bag.draw(DODGE[r.tone]), true); if (Array.isArray(f.say)) return this.reply(q, this.bag.draw(g.touchy && f.tap || f.say));
     if (f.say === 'name') return this.reply(q, `I'm ${r.name}. ${r.work}`); this.reply(q, f.say === 'way' ? this.way() : f.say === 'about' || f.say === 'contact' ? this.way(f.say) : this.answer(TOPICS.find(t => t.id === f.say || t.answer === f.say)));
   }
-  // Earlier lines of this conversation, oldest first
-  log() { const e = this.$('.t-log'), who = this.who?.role.name || ''; e.hidden = !this.past.length; e.replaceChildren(...this.past.map(([a, b]) => { const d = document.createElement('div'); d.append(Object.assign(document.createElement('b'), { textContent: 'You: ' }), a, document.createElement('br'), Object.assign(document.createElement('b'), { textContent: who + ': ' }), b); return d; })); e.scrollTop = e.scrollHeight; }
   async reply(you, line, free) {
-    if (this.now) { this.past.push(this.now); this.past = this.past.slice(-TALK.memory); this.log(); this.model(); } this.now = [you, line];
-    if (!free || this.brain.state !== 'ready') return this.say(you, line); this.state = 'thinking'; this.say(you, '', true); this.$('.t-them').innerHTML = '<span class="t-dots" aria-label="Thinking"><i></i><i></i><i></i></span>'; const turn = this.turn, c = this.scene(), said = await this.brain.ask(this.who.role, you, line, `It is ${c.time}, the weather is ${c.weather}.`, this.past); if (this.turn !== turn || this.state !== 'thinking') return; this.state = 'open'; this.now = [you, said || line]; this.say(you, said || line);
+    this.flush(); if (this.now) { this.past.push(this.now); this.past = this.past.slice(-TALK.memory); } this.now = [you, line]; this.model(); this.post(true, you); this.keep(true, you);
+    if (!free || this.brain.state !== 'ready') return this.answering(line); this.state = 'thinking'; this.el.classList.add('busy'); this.dots = this.post(false, ''); this.dots.innerHTML = DOTS; const turn = this.turn, c = this.scene(), said = await this.brain.ask(this.who.role, you, line, `It is ${c.time}, the weather is ${c.weather}.`, this.past); if (this.turn !== turn || this.state !== 'thinking') return; this.state = 'open'; this.el.classList.remove('busy'); this.now = [you, said || line]; this.answering(said || line);
   }
 }
