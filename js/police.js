@@ -79,11 +79,11 @@ export class Police {
     if (this.crime) { const c = this.crime, by = this.witness(c.follow ? p.x : c.x, c.follow ? p.z : c.z); if (by) this.start(c.kind, by); else if ((c.left -= dt) <= 0) this.crime = null; }
     if (this.state === 'busted') return this.arrest(dt); this.flash(); for (const v of this.units) if (v.mode === 'chase' && v.unit.leaving) if (Math.hypot(v.x - p.x, v.z - p.z) > 45 && !g.inView(v.x, v.z, 330)) this.off(v); if (this.state === 'calm') return;
     this.since += dt; if (this.level < P.cruisers.length && this.since > P.escalate[this.level - 1]) { this.level++; this.since = 0; if (P.cruisers[this.level - 1] > P.cruisers[this.level - 2]) this.tell(['POLICE INTERCEPTORS DEPLOYED', 'warn']); }
-    if ((this.scan -= dt) <= 0) { this.scan = .15; this.seen = this.units.some(v => v.mode === 'chase' && !v.unit.leaving && this.sees(v, p.x, p.z, true)); }
+    if ((this.scan -= dt) <= 0) { this.scan = .15; this.seen = !(p.y > 14 && this.g.away) && this.units.some(v => v.mode === 'chase' && !v.unit.leaving && this.sees(v, p.x, p.z, true)); }
     if (this.seen) { this.unseen = 0; const c = p.car; Object.assign(this.last, { x: p.x, z: p.z, vx: c ? c.vx : 0, vz: c ? c.vz : 0 }); if (!this.told && this.since > 6) { this.told = true; this.tell(['PURSUIT ACTIVE', 'warn']); } } else if ((this.unseen += dt) > (p.car ? P.lose : P.foot)) return this.end();
     if ((this.spawnIn -= dt) <= 0) { this.spawnIn = 1.2; if (this.active() < Math.min(this.max, P.cruisers[this.level - 1])) { const back = this.units.find(v => v.mode === 'chase' && v.unit.leaving && v.state !== 'dead' && v.state !== 'failing'), v = this.free(); if (back) this.recall(back); else if (v && this.place(v)) this.spawnIn = 2.5; } }
     // Stopped, out of the car or broken down with a patrol car beside you: that's it
-    let near = 1e9; for (const v of this.units) if (v.mode === 'chase' && !v.unit.leaving && v.state !== 'dead' && v.speed < 9) near = Math.min(near, Math.hypot(v.x - p.x, v.z - p.z)); const c = p.car, still = c ? c.speed < 1.3 : near < P.corner;
+    let near = 1e9; for (const v of this.units) if (v.mode === 'chase' && !v.unit.leaving && v.state !== 'dead' && v.speed < 9) near = Math.min(near, Math.hypot(v.x - p.x, v.z - p.z)); const c = p.car, still = c ? c.speed < 1.3 : near < P.corner && p.y < 4;
     this.hold = still && near < (c ? P.corner + c.t.L / 2 : P.corner) ? this.hold + dt : Math.max(0, this.hold - dt * 2); if (c?.state === 'dead' && near < 30 || this.hold > (c ? P.hold * 1.5 : P.hold)) this.bust();
   }
 

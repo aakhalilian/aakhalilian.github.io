@@ -57,6 +57,8 @@ export const ENGINES = {
   outboard: { cyl: 6, idle: 720, red: 5600, gears: 1, cut: 1100, rumble: .5, rasp: .24, gain: 1, harm: [1, .8, .45, .3, .18, .1] },
   marine: { cyl: 6, idle: 480, red: 2100, gears: 1, cut: 560, rumble: .9, rasp: .2, gain: 1.05, harm: [1, .9, .5, .3, .15] },
   auxiliary: { cyl: 3, idle: 620, red: 2600, gears: 1, cut: 640, rumble: .6, rasp: .16, gain: .8, harm: [1, .7, .4, .2, .1] },
+  propeller: { cyl: 4, idle: 720, red: 2700, gears: 1, cut: 900, rumble: .8, rasp: .42, gain: 1.15, harm: [1, .85, .6, .45, .3, .2, .14] },
+  turbine: { cyl: 10, idle: 1500, red: 5600, gears: 1, cut: 1500, rumble: .1, rasp: 1.5, gain: .5, harm: [1, .1, .22, .05, .08] },
   electric: { electric: true, gain: .5 },
 };
 
@@ -148,3 +150,17 @@ export const SCREEN = { from: .2, hold: [1, 1.7], reach: [.42, .85], strength: [
 
 // How people move. arms: how far they swing, sway: how much the hips go from side to side (1 is what is measured on real people)
 export const GAIT = { arms: 1, sway: 1 };
+
+// Planes you can fly. stall: the slowest a wing still carries it (m/s), top: the fastest it goes level, push: how hard the engine pulls (m/s2), cruise: power when you let go of everything, spool: how fast the engine answers
+//   pitch, roll: how fast the nose and the wings follow (radians a second), steep: how steeply it climbs or dives, bank: how far it leans in a turn, agile: turns tighter than a real one, load: the most a wing takes, in times its weight, glide: how steeply it comes down while you hold the brakes
+//   hard: the hardest touchdown it survives (m/s), eye: the pilot, forward and up, gear: the wheels go up in the air
+export const WINGS = {
+  trainer: { name: 'Hello World', stall: 20, top: 62, push: 5.6, cruise: .5, spool: .8, pitch: .62, roll: 3.2, steep: .85, bank: .95, agile: 1.75, load: 3.6, glide: .16, hard: 7, eye: [.6, 1.84], engine: 'propeller' },
+  suite: { name: 'Private Repo', stall: 33, top: 112, push: 9, cruise: .42, spool: .55, pitch: .42, roll: 2.6, steep: .8, bank: 1, agile: 2, load: 3.2, glide: .13, hard: 6.6, eye: [9.9, 2.4], engine: 'turbine', gear: true },
+  hopper: { name: 'Edge Hopper', stall: 35, top: 98, push: 7, cruise: .46, spool: .42, pitch: .33, roll: 1.9, steep: .65, bank: .85, agile: 1.9, load: 2.6, glide: .11, hard: 6.4, eye: [13.9, 2.7], engine: 'turbine', gear: true },
+};
+// top: as high as planes go. x, n, s: how far out, before the autopilot turns you back. scrape: up to this speed a bump is only a bump. brake, back: on the ground, and how fast it pushes back
+export const AIR = { top: 420, x: 1500, n: -1050, s: 1350, scrape: 7, brake: 8, back: 2.6 };
+// Jumping. least: how high a plane must be, floor: below this the parachute no longer opens, fall: free fall speed (m/s), track, drift: how far you can move sideways while falling, and how quickly
+// go, sink: gliding with hands off, dive, slow: the same leaning forward and with both handles down, turn: radians a second, soft: a landing slower than this is a good one
+export const CHUTE = { least: 26, floor: 5, fall: 52, track: 16, drift: .9, go: 10.5, sink: 3.5, dive: [15, 7.5], slow: [5, 2.3], turn: 1.05, soft: 2.7 };

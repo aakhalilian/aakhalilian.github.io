@@ -20,6 +20,7 @@ export class Engine {
   }
   // Which gear, and how fast the engine turns (0 idle, 1 red line)
   gearbox(car, e, dt) {
+    if (car.revs !== undefined) { this.load += (car.thr - this.load) * Math.min(1, dt * 4); this.wait = this.cut = 0; return this.rev += (car.revs - this.rev) * Math.min(1, dt * 4); } // a plane has no gears
     const v = Math.abs(car.forward), n = e.gears, gas = car.input.gas && car.power > 0 ? 1 : 0, reach = g => car.t.top * (car.boost || 1) * ((g + 1) / n) ** .85 * (car.burning ? 1.12 : 1); let r = v / reach(this.gear); this.wait -= dt; this.cut = Math.max(0, this.cut - dt);
     if (this.wait <= 0) { if (this.gear < n - 1 && r > (gas ? .93 : .6)) { this.gear++; this.wait = .45; this.cut = .13; } else if (this.gear > 0 && v / reach(this.gear - 1) < (gas ? .72 : .5)) { this.gear--; this.wait = .3; } r = v / reach(this.gear); }
     if (car.air) r = gas ? 1 : .3; else if (this.gear === 0) r = Math.max(r, gas * .34); this.rev += (Math.min(1.04, r) - this.rev) * Math.min(1, dt * (car.air ? 5 : 11)); this.load += ((this.cut ? .1 : gas) - this.load) * Math.min(1, dt * 12); return this.rev;

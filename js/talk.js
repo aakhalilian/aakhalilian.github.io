@@ -51,8 +51,8 @@ export class Talk {
 
   // Every frame: who is close enough, and where their prompt goes
   update(dt) {
-    const g = this.g, p = g.p; if (this.active) { const d = Math.hypot(this.who.x - p.x, this.who.z - p.z); if (p.car || p.boat || g.police.wanted || g.locked || d > TALK.leave || this.who.hop > 0) return this.close(); this.face(dt); return; }
-    let best = null, bd = TALK.reach; if (!p.car && !p.boat && !g.near && !g.locked && !g.police.wanted && !g.race && !g.sinking) for (const q of [...g.crowd.p, ...g.beach.p, ...g.corner.p]) { if (q.hop > 0 || q.beach && (!q.on || q.G?.live) || Math.abs(q.x - p.x) > bd || Math.abs(q.z - p.z) > bd || Math.abs(q.y - p.y) > 1) continue; const d = Math.hypot(q.x - p.x, q.z - p.z) - (q === this.near ? .35 : 0); if (d < bd && Math.hypot(q.x - p.x, q.z - p.z) < TALK.reach) { bd = d; best = q; } }
+    const g = this.g, p = g.p; if (this.active) { const d = Math.hypot(this.who.x - p.x, this.who.z - p.z); if (p.car || g.away || g.police.wanted || g.locked || d > TALK.leave || this.who.hop > 0) return this.close(); this.face(dt); return; }
+    let best = null, bd = TALK.reach; if (!p.car && !g.away && !g.near && !g.locked && !g.police.wanted && !g.race && !g.sinking) for (const q of [...g.crowd.p, ...g.beach.p, ...g.corner.p]) { if (q.hop > 0 || q.beach && (!q.on || q.G?.live) || Math.abs(q.x - p.x) > bd || Math.abs(q.z - p.z) > bd || Math.abs(q.y - p.y) > 1) continue; const d = Math.hypot(q.x - p.x, q.z - p.z) - (q === this.near ? .35 : 0); if (d < bd && Math.hypot(q.x - p.x, q.z - p.z) < TALK.reach) { bd = d; best = q; } }
     if (this.near && this.near !== best) this.near.curious = false; this.near = best; if (best) { profile(best); best.curious = true; } // they slow down for you
   }
   // You turn to each other, and the camera settles beside you

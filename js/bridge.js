@@ -62,7 +62,7 @@ export class Bridge {
   blocks(x, z, tx) { return this.a > .02 && Math.abs(z - Z) < 40 && (x > MID) !== (tx > MID); }
   // How far a car on its way across may still go before the open part
   brink(x, z, tx) { return this.blocks(x, z, tx) ? Math.max(0, Math.abs(x - MID) - 28) : 1e9; }
-  busy(g) { const on = o => o.mode !== 'off' && Math.abs(o.z - Z) < HALF + 1 && o.x > WEST - 3 - (o.t?.L || 0) / 2 && o.x < EAST + 3 + (o.t?.L || 0) / 2; return g.vehicles.some(on) || !g.p.boat && on(g.p) || g.crowd.p.some(on); }
+  busy(g) { const on = o => o.mode !== 'off' && Math.abs(o.z - Z) < HALF + 1 && o.x > WEST - 3 - (o.t?.L || 0) / 2 && o.x < EAST + 3 + (o.t?.L || 0) / 2; return g.vehicles.some(on) || !g.away && on(g.p) || g.crowd.p.some(on); }
 
   update(dt, g) {
     this.time += dt; this.t += dt; const p = g.p, near = Math.hypot(p.x - MID, p.z - Z), go = ph => { this.phase = ph; this.t = 0; }, loud = clamp(1 - near / 190, 0, 1);

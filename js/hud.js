@@ -16,7 +16,7 @@ export class Hud {
   tick(dt) {
     const g = this.g; if (!g.started) return;
     if ((this.slow -= dt) <= 0) {
-      this.slow = .09; const goal = this.goal = g.goal(), c = g.p.car || g.p.boat, P = g.progress(); $('guide').hidden = !goal;
+      this.slow = .09; const goal = this.goal = g.goal(), c = g.p.car || g.p.boat || g.p.plane || (g.fall.on ? g.fall : null), up1 = g.p.plane?.fly ? g.p.plane.high : g.fall.on ? g.fall.high : null, P = g.progress(); $('guide').hidden = !goal;
       if (goal) {
         const r = this.route = g.route(goal), kind = goal.race ? 'race' : goal.kind; if ($('guide').dataset.kind !== kind) $('guide').dataset.kind = kind;
         this.set('g-tab', goal.race ? `${g.race.street ? 'Street race ' : ''}${g.race.t.toFixed(1)} s` : kind === 'place' ? 'Services' : kind === 'race' ? 'Time trial' : kind === 'pin' ? 'Your pin' : `Exit ${goal.no}`); this.set('g-name', goal.name); this.set('g-dist', (g.race?.street ? g.street.lead ? '1st, ' : '2nd, ' : '') + far(r.length)); this.bearing = r.bearing;
@@ -24,13 +24,13 @@ export class Hud {
       } else this.route = null;
       this.set('clock', g.sky.clock); this.set('weather', g.weatherLabel()); this.set('count', `${P.found} of ${P.total} projects`); this.set('district', g.place());
       if (this.last.co !== P.coins) { this.last.co = P.coins; $('coins').innerHTML = Array.from({ length: P.of }, (_, i) => `<i${i < P.coins ? ' class="on"' : ''}></i>`).join(''); $('coins').setAttribute('aria-label', `${P.coins} of ${P.of} coins found`); }
-      $('speed').hidden = !c; if (c) { this.set('kmh', String(Math.round(Math.abs(c.forward) * 3.6))); this.set('carname', c.name); }
+      $('speed').hidden = !c; if (c) { this.set('kmh', String(Math.round(Math.abs(c.forward) * 3.6))); this.set('carname', up1 == null ? c.name : `${c.name} · ${Math.max(0, Math.round(up1))} m up`); }
       const N = c?.t.nitro, W = c && c.health < .995; $('m-nitro').hidden = !N; if (N) { const m = c.burning ? 'active' : c.fail || c.nitro < NITRO.again && !c.burning ? 'empty' : 'ready'; this.meter('m-nitro', c.nitro, m, { active: 'Nitro on', empty: 'Nitro empty', ready: 'Nitro' }[m]); }
       $('m-wear').hidden = !W; if (W) this.meter('m-wear', c.health, { ok: 'ready', worn: 'ready', severe: 'low' }[c.state] || 'empty', 'Integrity'); const b = $('t-boost'); b.hidden = !(N || c?.t.p.pedal); if (!b.hidden) this.set('t-boost', N ? 'Nitro' : 'Sprint');
       const w = g.police, on = w.wanted, hid = on && w.unseen > .6, key = on ? `${w.level}${hid}` : ''; if (this.last.want !== key) { this.last.want = key; g.on.wanted(on, w.level, POLICE.cruisers.length, hid); }
       const up = g.walker.seat || g.scope, txt = up ? g.scope ? 'Stop looking' : 'Get up' : g.offer?.label || ''; if (this.last.pr !== txt) { this.last.pr = txt; $('prompt').hidden = !txt; if (txt) { $('prompt').innerHTML = up ? '<kbd>F</kbd>' : '<kbd>E</kbd>'; $('prompt').append(txt); } }
-      const H = g.home, lost = !c && (H.state === 'dead' || H.mode === 'off' || Math.hypot(H.x - g.p.x, H.z - g.p.z) > 40), fix = on || g.locked || g.race || g.talk.active || up ? '' : g.p.boat ? 'Dock it' : c ? c.state !== 'ok' ? 'Repair' : '' : lost ? 'Bring my car' : ''; $('t-fix').hidden = !fix; if (fix) this.set('t-fix', fix);
-      document.body.classList.toggle('foot', !c); this.set('t-swap', g.p.boat ? 'Step off' : c ? 'Get out' : g.boatNear ? 'Get on' : 'Get in'); $('touch').querySelector('[data-hold=hand]').textContent = c ? 'Drift' : 'Jump';
+      const H = g.home, lost = !c && (H.state === 'dead' || H.mode === 'off' || Math.hypot(H.x - g.p.x, H.z - g.p.z) > 40), fix = on || g.locked || g.race || g.talk.active || up ? '' : g.p.boat ? 'Dock it' : g.p.plane ? 'Return it' : g.fall.on ? '' : c ? c.state !== 'ok' ? 'Repair' : '' : lost ? 'Bring my car' : ''; $('t-fix').hidden = !fix; if (fix) this.set('t-fix', fix);
+      document.body.classList.toggle('foot', !c); this.set('t-swap', g.p.boat ? 'Step off' : g.p.plane ? g.p.plane.fly ? 'Jump' : 'Get out' : g.fall.on ? 'Open' : c ? 'Get out' : g.boatNear || g.planeNear && !g.ride ? 'Get on' : 'Get in'); { const F = g.fall.on, key = q => $('touch').querySelector(`[data-hold=${q}]`), H = key('hand'); H.textContent = g.p.plane ? 'Climb' : c && !F ? 'Drift' : 'Jump'; H.hidden = key('gas').hidden = !!F; key('brake').hidden = F === 'dive'; $('t-swap').hidden = F === 'glide'; } /* in the air only what does something */
     }
     // The prompt for a person floats above their head; the one for a stop stays put
     const at = g.walker.seat || g.scope ? null : g.promptAt(), P = $('prompt'); P.classList.toggle('float', !!at); P.style.translate = at ? `${at[0].toFixed(1)}px ${at[1].toFixed(1)}px` : '';
@@ -39,7 +39,7 @@ export class Hud {
 
   blip(c, x, y, r, col, label) { c.beginPath(); c.roundRect(x - r, y - r, r * 2, r * 2, r * .4); c.fillStyle = col; c.fill(); c.lineWidth = r * .16; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff'; c.font = `900 ${r * 1.35}px Overpass, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, x, y + r * .12); }
   drawMini() {
-    const c = this.mini, W = 440, H = 300, g = this.g, p = g.p, A = this.atlas, yaw = g.viewYaw(), z = 2.1 - Math.min(.7, ((p.car || p.boat)?.speed || 0) * .018), oy = H * .62, turn = yaw - Math.PI, T = theme(this.night = g.sky.night > (this.night ? .4 : .6)), u = document.body.classList.contains('touch') ? 1.45 : 1, s = Math.sin(turn), k = Math.cos(turn), R = Math.hypot(W / 2, oy) / z, at = (x, y) => { const dx = (x - p.x) * z, dy = (y - p.z) * z; return [W / 2 + dx * k - dy * s, oy + dx * s + dy * k]; };
+    const c = this.mini, W = 440, H = 300, g = this.g, p = g.p, A = this.atlas, yaw = g.viewYaw(), z = 2.1 - Math.min(.7, ((p.car || p.boat || p.plane)?.speed || 0) * .018), oy = H * .62, turn = yaw - Math.PI, T = theme(this.night = g.sky.night > (this.night ? .4 : .6)), u = document.body.classList.contains('touch') ? 1.45 : 1, s = Math.sin(turn), k = Math.cos(turn), R = Math.hypot(W / 2, oy) / z, at = (x, y) => { const dx = (x - p.x) * z, dy = (y - p.z) * z; return [W / 2 + dx * k - dy * s, oy + dx * s + dy * k]; };
     c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = T.water; c.fillRect(0, 0, W, H);
     // Rotate so the way you are looking is up
     c.translate(W / 2, oy); c.rotate(turn); c.scale(z, z); c.translate(-p.x, -p.z); A.near(c, p.x, p.z, R, this.night); if (this.route) A.route(c, this.route, 5.5 * u, T);

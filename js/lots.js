@@ -4,7 +4,7 @@ import * as THREE from '../lib/three.js';
 import * as T from './textures.js';
 import { EDGES, KERB, on, street, hit, landHeight } from './land.js';
 
-const q = [0, 0, 0, 0, 0], SECTOR = 300, CELL = 40, sink = { push() {} }, still = { box() {}, round() {}, obox() {} };
+const q = [0, 0, 0, 0, 0], SECTOR = 300, CELL = 40, sink = { push() {} }, still = { box: () => ({}), round: () => ({}), obox: () => ({}) };
 export const facing = (x, z) => Math.atan2(x, z);
 export const Lots = {
   // Draw something as if it stood at the origin and looked towards +z. It ends up at (x, y, z), turned by a
@@ -22,7 +22,7 @@ export const Lots = {
     while (s.jobs.length && performance.now() - t < ms) { const j = s.jobs.pop(); this.r = T.rng(j.seed); this.turned(j.x, j.y, j.z, j.a, j.draw); }
     [this.B, this.D, this.r, this.col, this.boxes, this.footprints, this.trees, this.beacons, this.spills, this.props, this.theatres] = keep; if (s.jobs.length) return true;
     s.queue ||= s.sets.flatMap((o, i) => Object.keys(o).filter(k => o[k].i.length).map(k => [o[k], k, i])); s.near ||= new THREE.Group(); if (!s.near.parent) this.scene.add(s.near);
-    while (s.queue.length && performance.now() - t < ms) { const [b, k, i] = s.queue.pop(), m = b.mesh(this.mat[k], { cast: !['pave', 'mark', 'glazing', 'print', 'signs', 'ads', 'tube', 'tick', 'marq'].includes(k) }); m.matrixAutoUpdate = false; m.geometry.computeBoundingSphere(); this.pack(m.geometry, k === 'roof'); m.userData.casts = m.castShadow; s.all.push(m); (i ? s.near : this.scene).add(m); }
+    while (s.queue.length && performance.now() - t < ms) { const [b, k, i] = s.queue.pop(); if (k === 'roof') b.calmTops(); const m = b.mesh(this.mat[k], { cast: !['pave', 'mark', 'glazing', 'print', 'signs', 'ads', 'tube', 'tick', 'marq'].includes(k) }); m.matrixAutoUpdate = false; m.geometry.computeBoundingSphere(); this.pack(m.geometry, k === 'roof'); m.userData.casts = m.castShadow; s.all.push(m); (i ? s.near : this.scene).add(m); }
     if (!s.queue.length) { this.growing = s.sets = null; } return true;
   },
   // The same shape in half the memory: directions and colours do not need full numbers, and plain paint has no picture on it

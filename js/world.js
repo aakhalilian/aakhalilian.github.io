@@ -15,6 +15,7 @@ import { Estates } from './estates.js';
 import { Gardens } from './gardens.js';
 import { Plaza } from './plaza.js';
 import { Airport } from './airport.js';
+import { Solids } from './solid.js';
 import { landHeight, makeLand, EDGES, inHarbor, inEstates, inField, street as landStreet, hit, FIELDS, FLOORS } from './land.js';
 
 export const PITCH = 72, HALF = 8, COLS = 8, ROWS = 7, X0 = -288, Z0 = -252;
@@ -131,6 +132,8 @@ export class Builder {
     for (let q = 0; q < P.count; q++) { this.p.push(P.getX(q), P.getY(q), P.getZ(q)); this.n.push(N.getX(q), N.getY(q), N.getZ(q)); this.t.push(0, 0); this.c.push(tmpC.r, tmpC.g, tmpC.b); }
     if (g.index) for (const v of g.index.array) this.i.push(k + v); else for (let q = 0; q < P.count; q++) this.i.push(k + q);
   }
+  // A white roof in the midday sun glows so much that you vanish on it. Flat tops above the street stay below that.
+  calmTops() { const { p, n, c } = this; for (let i = 0; i < n.length; i += 3) if (n[i + 1] > .9 && p[i + 1] > 4) { const l = .2126 * c[i] + .7152 * c[i + 1] + .0722 * c[i + 2]; if (l > .5) { const k = .5 / l; c[i] *= k; c[i + 1] *= k; c[i + 2] *= k; } } }
   mesh(mat, { cast = true, receive = true } = {}) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
@@ -153,7 +156,7 @@ class Colliders {
   box(x, z, w, d, h = 50, y = 0, k = 0) { const o = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h, y, k }; this.add(o, o.x0, o.z0, o.x1, o.z1); return o; }
   // The same, turned by an angle. It is worked out in its own directions: s and c turn a point into them and back
   obox(x, z, w, d, a, h = 50, y = 0, k = 0) { const s = Math.sin(a), c = Math.cos(a), X = (Math.abs(w * c) + Math.abs(d * s)) / 2, Z = (Math.abs(w * s) + Math.abs(d * c)) / 2, o = { x0: -w / 2, x1: w / 2, z0: -d / 2, z1: d / 2, h: y + h, y, k, x, z, s, c }; this.add(o, x - X, z - Z, x + X, z + Z); return o; }
-  round(x, z, r, h = 6) { this.add({ x, z, r, h, y: 0 }, x - r, z - r, x + r, z + r); }
+  round(x, z, r, h = 6, y = 0) { const o = { x, z, r, h, y }; this.add(o, x - r, z - r, x + r, z + r); return o; } // h: how high its top is, y: where it starts
   remove(o) { for (const l of this.map.values()) { const i = l.indexOf(o); if (i >= 0) l.splice(i, 1); } }
   // Calls hit(nx, nz, depth, what) for everything a circle at (x, y, z) overlaps.
   test(x, y, z, rad, hit) {
@@ -197,7 +200,7 @@ export const STREETS = ['Fetch Ave', 'Main Ave', 'Branch Ave', 'Rebase Ave', 'Me
 export class World {
   constructor(scene, site, stops, lite) {
     this.lite = lite; this.spills = []; this.theatres = [];
-    this.scene = scene; this.site = site; this.stops = stops; this.col = new Colliders(); this.r = T.rng(2024);
+    this.scene = scene; this.site = site; this.stops = stops; this.col = new Colliders(); this.air = new Solids(this.col); this.r = T.rng(2024);
     this.signal = { ns: true, ew: false }; this.boxes = []; this.neon = []; this.lit = []; this.parked = []; this.footprints = []; this.knock = []; this.still = [];
     this.B = { roof: new Builder(), pave: new Builder(), mark: new Builder(), shop: new Builder(), signs: new Builder(), ads: new Builder(), nsR: new Builder(), nsG: new Builder(), ewR: new Builder(), ewG: new Builder(), names: new Builder(), tube: new Builder(), tick: new Builder(), marq: new Builder() };
     this.styles = ['glass', 'grid', 'strip', 'brick', 'stucco', 'pier', 'chicago', 'dark', 'loft', 'deco'];
@@ -277,8 +280,8 @@ export class World {
     b.walls(x, y, z, w, h, d, col, a => [ou / 8, ov / 8, (ou + Math.max(1, Math.round(a / fw))) / 8, (ov + nf) / 8]);
     const top = y + h, roof = this.B.roof; roof.top(x, top, z, w, d, '#7c7b78');
     if (parapet) { const c = tmpC.set(col).clone().multiplyScalar(.82).getStyle(); for (const s of [-1, 1]) { roof.box(x + s * (w / 2 - .15), top, z, .3, .9, d, c); roof.box(x, top, z + s * (d / 2 - .15), w, .9, .3, c); } }
-    for (let k = 0; k < 2 + this.r() * 3; k++) roof.box(x + (this.r() - .5) * w * .6, top, z + (this.r() - .5) * d * .6, 1.4 + this.r() * 2, .9 + this.r() * 1.3, 1.4 + this.r() * 2, this.pick(['#9a9d9f', '#85888a', '#b1b0aa']));
-    if (collide) { this.col.box(x, z, w, d, top); this.footprints.push([x, z, w, d]); }
+    for (let k = 0; k < 2 + this.r() * 3; k++) { const X = x + (this.r() - .5) * w * .6, Z = z + (this.r() - .5) * d * .6, W = 1.4 + this.r() * 2, H = .9 + this.r() * 1.3, D = 1.4 + this.r() * 2; roof.box(X, top, Z, W, H, D, this.pick(['#9a9d9f', '#85888a', '#b1b0aa'])); this.col.box(X, Z, W, D, H, top); }
+    if (collide) { this.col.box(x, z, w, d, top).rim = parapet ? .9 : 0; this.footprints.push([x, z, w, d]); }
     if (top < 32 && parapet && this.r() < .3) for (let k = 0; k < 3; k++) this.trees.push({ x: x + (this.r() - .5) * w * .7, y: top - .1, z: z + (this.r() - .5) * d * .7, s: .28 + this.r() * .16 }); // roof gardens
     return top;
   }
@@ -352,7 +355,7 @@ export class World {
       g.position.set(sx, y, sz); g.rotation.y = facing; this.scene.add(g);
     };
     const facing = Math.atan2(dx, dz);
-    sign(20, x + dx * 9.35, 7.6, z + dz * 9.35, facing); sign(26, x + dx * 7, top + 5, z + dz * 7, facing);
+    sign(20, x + dx * 9.35, 7.6, z + dz * 9.35, facing); sign(26, x + dx * 7, top + 5, z + dz * 7, facing); this.col.box(x + dx * 7, z + dz * 7, dx ? .4 : 26, dx ? 26 : .4, 8.2, top);
     this.B.roof.box(x + dx * 6.6, top, z + dz * 6.6, dx ? .3 : 24, 2, dx ? 24 : .3, '#34373b');
     for (const s of [-1, 1]) sign(8.5, x + dx * 10.4 + dz * s * 15, 10.5, z + dz * 10.4 + dx * s * 15, facing + Math.PI / 2, true);
     const c = new THREE.Color(stop.color); this.B.roof.top(x + dx * 11.5, KERB + .03, z + dz * 11.5, dx ? 5 : 16, dx ? 16 : 5, '#' + c.clone().multiplyScalar(.55).getHexString());
@@ -368,7 +371,7 @@ export class World {
       if (this.r() < .16) { this.trees.push({ x, z, s: 1.1 }); return; }
       const w = 8 + this.r() * 3, d = 8 + this.r() * 3, h = this.r() < .4 ? 6.8 : 3.4, col = this.pick(['#f0e6d2', '#e7c9a9', '#cfe0dc', '#f2d3c4', '#dcdcd0']);
       const top = this.tower(x, z, w, d, h, 'stucco', col, { parapet: false }), k = this.B.roof, rc = this.pick(['#a8492f', '#8f4a36', '#5e6468']), c = new THREE.Color(rc), W = w / 2 + .6, D = d / 2 + .6, H = top + 2.6;
-      const n = new THREE.Vector3(0, W, 2.6).normalize(); // gabled roof
+      this.air.add({ x, z, w: W * 2, d: D * 2, low: () => top - .5, top: l => top + 2.6 * (1 - Math.abs(l) / W) }); const n = new THREE.Vector3(0, W, 2.6).normalize(); // gabled roof
       k.quad([x - W, top, z + D], [x, H, z + D], [x, H, z - D], [x - W, top, z - D], [-n.z, n.y, 0], [0, 0, 1, 1], c); k.quad([x, H, z + D], [x + W, top, z + D], [x + W, top, z - D], [x, H, z - D], [n.z, n.y, 0], [0, 0, 1, 1], c);
       const cw = new THREE.Color(col); for (const s of [1, -1]) { const A = [x - s * W, top, z + s * D], Bq = [x + s * W, top, z + s * D], P = [x, H, z + s * D]; k.quad(A, Bq, P, P, [0, 0, s], [0, 0, 1, 1], cw); }
       if (this.r() < .45) { k.top(x + a * 1, KERB + .04, z + (b || 1) * 6.6, 5, 2.6, '#39b3c6'); }
@@ -497,7 +500,7 @@ export class World {
     const legs = new Builder(); for (const s of [-3, 3]) for (const q of [-1, 1]) legs.geo(at(new THREE.BoxGeometry(.7, 26, .7).translate(0, -13, 0), 28, R + 4.2, 352 + s, 0, 0, q * .42), '#f2f2ee');
     for (const s of [-2.1, 2.1]) for (const h of [.5, .95]) legs.box(28, KERB + h, 352 + s, 13, .07, .07, '#e8503a'); for (const e of [-6.5, 6.5]) for (const h of [.5, .95]) legs.box(28 + e, KERB + h, 352, .07, .07, 4.2, '#e8503a'); // a fence where the cabins swing low
     for (let k = -3; k <= 3; k++) for (const s of [-2.1, 2.1]) legs.box(28 + k * 6.5 / 3, KERB, 352 + s, .09, 1.02, .09, '#f2f2ee');
-    for (const s of [-3, 3]) for (const q of [-1, 1]) this.col.round(28 + q * 10.1, 352 + s, .6, 4); this.scene.add(legs.mesh(this.mat.roof)); this.col.box(28, 352, 13.1, 4.3, 8);
+    for (const s of [-3, 3]) for (const q of [-1, 1]) this.col.round(28 + q * 10.1, 352 + s, .6, 4); this.scene.add(legs.mesh(this.mat.roof)); this.col.box(28, 352, 13.1, 4.3, 8); this.air.add({ x: 28, z: 352, w: R * 2 + 2, d: 4.4, soft: true, top: l => R + 4.2 + Math.sqrt(Math.max(0, (R + 1) ** 2 - l * l)), low: l => R + 4.2 - Math.sqrt(Math.max(0, (R + 1) ** 2 - l * l)) });
   }
 
   async finish(breathe) {
@@ -509,7 +512,7 @@ export class World {
     this.mat.shop = new THREE.MeshStandardMaterial({ ...S.frontAtlas(), roughness: .5, emissive: '#fff', emissiveIntensity: 0 }); this.lit.push(this.mat.shop); await breathe();
     this.mat.signs = new THREE.MeshBasicMaterial({ map: S.signAtlas() }); await breathe(); this.mat.ads = S.screenMaterial(S.adAtlas(this.lite), surface.uTime); await breathe(); this.mat.tube = new THREE.MeshBasicMaterial({ vertexColors: true }); this.mat.tick = new THREE.MeshBasicMaterial({ map: S.ticker() }); this.mat.marq = new THREE.MeshBasicMaterial({ map: S.marquees() }); this.mat.names = new THREE.MeshStandardMaterial({ map: T.streetNames(STREETS), roughness: .5 }); this.neon.push(this.mat.signs);
     for (const [k, c] of [['nsR', '#ff2a1a'], ['nsG', '#22ff88'], ['ewR', '#ff2a1a'], ['ewG', '#22ff88']]) { this.mat[k] = new THREE.MeshBasicMaterial(); this.mat[k].userData.c = new THREE.Color(c); }
-    for (const k in this.B) { const m = this.B[k].mesh(this.mat[k], { cast: !['pave', 'mark', 'names', 'signs', 'ads', 'tube', 'tick', 'marq', 'nsR', 'nsG', 'ewR', 'ewG'].includes(k) }); this.scene.add(...(this.B[k].i.length > 24000 ? split(m, this.bare ? 60 : PITCH * 2) : [m])); await breathe(); }
+    this.B.roof.calmTops(); for (const k in this.B) { const m = this.B[k].mesh(this.mat[k], { cast: !['pave', 'mark', 'names', 'signs', 'ads', 'tube', 'tick', 'marq', 'nsR', 'nsG', 'ewR', 'ewG'].includes(k) }); this.scene.add(...(this.B[k].i.length > 24000 ? split(m, this.bare ? 60 : PITCH * 2) : [m])); await breathe(); }
     this.glowTex = T.glow();
     const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(this.beacons.flat(), 3));
     this.beaconMat = new THREE.PointsMaterial({ size: 5, map: this.glowTex, color: '#ff3020', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); this.scene.add(new THREE.Points(bg, this.beaconMat));
