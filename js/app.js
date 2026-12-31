@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id), KEY = 'costa-commit';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const all = [...PROJECTS.map((p, i) => ({ ...p, kind: 'project', tab: `Exit ${i + 1}`, no: i + 1 })), ...PLACES.map(p => ({ ...p, kind: 'place', tab: 'Services', no: p.slug[0].toUpperCase() }))];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
-let game, hud, store = { found: [], coins: [], best: 0, tips: [], wins: 0 };
+let game, hud, store = { found: [], coins: [], best: 0, tips: [], wins: 0, driven: [] };
 try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; if (store.stars) { if (!store.coins.length) store.coins = store.stars; delete store.stars; } } catch { /* private mode: play without saving */ }
 
 let last = null; try { last = JSON.parse(localStorage.getItem(KEY + '-at')); } catch { /* start at the beginning */ } // where you were last time. Kept apart, because it is saved every few seconds
@@ -63,8 +63,19 @@ function mapCard() {
 }
 function pickStop(m) { game.target = m.id; hud.big.lead(); mapCard(); }
 function dropPin(x, z, name) { game.dropPin(x, z, name); hud.big.plan(); hud.big.draw(); mapCard(); } // your own pin: a landmark, or wherever you tapped
+const superCars = go => game.supers.map(s => { const on = game.driven.has(s.type), i = el('i', { textContent: on ? '✓' : '' }), b = el('button', { disabled: !on, className: on ? 'on' : '', onclick: () => go(s) }, i, el('span', { textContent: s.name })); i.style.background = s.color; return b; });
+// The challenges, opened from the corner: how far you are, how each one works, and a way there
+function openGoals() {
+  const P = game.progress(), n = game.driven.size, of = game.supers.length, d = $('goals'), lead = name => { d.close(); toast(`Follow the sign to ${name}`); };
+  const fill = (k, a, b, text, items) => { const e = d.querySelector(`[data-goal=${k}]`), [head, bar, p, box] = e.children; head.lastElementChild.textContent = `${a} of ${b}`; bar.firstElementChild.style.width = `${a / b * 100}%`; p.textContent = text; box.replaceChildren(...items); };
+  fill('project', P.found, P.total, P.found < P.total ? 'Stop at a green sign and open it to see what I built. Pick one, and the sign at the top leads you there.' : 'You have seen them all. Pick one to go back to it.', all.filter(p => p.kind === 'project').map(p => { const no = el('span', { className: 'no' }); sayNo(no, p); return el('button', { onclick: () => { game.target = p.slug; lead(p.name); } }, no, p.name); }));
+  fill('coin', P.coins, P.of, P.coins < P.of ? 'They hang in odd corners, from the marina to the estates. Stuck? Ask people in the street, they know a few spots. The last one gives whatever you are driving a serious upgrade.' : 'You have them all, and the Bugmobile is yours. On foot, it comes when you call your own car.', Array.from({ length: P.of }, (_, i) => el('i', { className: i < P.coins ? 'coin on' : 'coin' })));
+  fill('car', n, of, n < of ? 'Four garages in Root Access Estates hide one each. Drive a car to cross it off. After that its garage is on your map, and you can pick it here to go back and borrow it.' : 'You have driven all four. Pick one to go back and borrow it.', superCars(s => { game.dropPin(s.x, s.z, s.name); lead(s.name); }));
+  show(d);
+}
 function openMap() {
   $('map-list').replaceChildren(...STOPS.map(p => { const no = el('span', { className: 'no' }), b = el('button', { onclick: () => pickStop(game.markers.find(m => m.id === p.slug)) }, no, p.name); sayNo(no, p); b.dataset.slug = p.slug; return b; }));
+  { const e = $('map-cars').children, n = game.driven.size; e[0].textContent = `Super cars, ${n} of ${game.supers.length} driven`; e[1].textContent = n ? 'Pick one you have driven, and the blue line leads you to its garage.' : 'Four garages in Root Access Estates hide one each. Drive one and it goes on the map.'; e[2].replaceChildren(...superCars(s => { dropPin(s.x, s.z, s.name); hud.big.lead(); })); }
   show($('map')); hud.big.open(); mapCard(); $('bigmap').dataset.quiet = 1; $('bigmap').focus({ preventScroll: true });
 }
 let done = false; // celebrate once the last project's panel is closed
@@ -82,15 +93,15 @@ const fade = () => { const f = $('fade'); f.classList.remove('on'); void f.offse
 
 /* ---------- controls ---------- */
 const act = {
-  map: openMap, list: () => view('list'), help: () => show($('help')), time: () => toast(`Skipping to ${game.sky.nextPhase().toLowerCase()}`), weather: () => toast(`Weather: ${game.sky.cycleWeather().toLowerCase()}`), radio: () => toast(game.sound.tune()), graphics: () => toast(game.cycleQuality()), full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => toast('Full screen is not available here')),
+  map: openMap, goals: openGoals, list: () => view('list'), help: () => show($('help')), time: () => toast(`Skipping to ${game.sky.nextPhase().toLowerCase()}`), weather: () => toast(`Weather: ${game.sky.cycleWeather().toLowerCase()}`), radio: () => toast(game.sound.tune()), graphics: () => toast(game.cycleQuality()), full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => toast('Full screen is not available here')),
   mute: () => { const m = !game.sound.muted; game.sound.setMuted(m); document.querySelector('[data-do=mute]').setAttribute('aria-pressed', !m); toast(m ? 'Sound off' : 'Sound on'); },
 };
 document.querySelector('[data-do=full]').hidden = !document.fullscreenEnabled; // iPhones have none
 document.querySelectorAll('[data-do]').forEach(b => { b.onclick = () => { act[b.dataset.do](); b.blur(); }; });
-const KEYS = { KeyM: 'map', KeyL: 'list', KeyT: 'time', KeyY: 'weather', KeyQ: 'radio', KeyN: 'mute', KeyG: 'graphics', KeyO: 'full' };
+const KEYS = { KeyM: 'map', KeyJ: 'goals', KeyL: 'list', KeyT: 'time', KeyY: 'weather', KeyQ: 'radio', KeyN: 'mute', KeyG: 'graphics', KeyO: 'full' };
 addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; if (document.body.dataset.view === 'list') { if ((e.code === 'KeyL' || e.code === 'Escape') && !$('close-list').hidden) { e.stopImmediatePropagation(); $('close-list').click(); } return; } if (!game?.started || game.locked || game.talk.active) return;
-  if ($('map').open && e.code === 'KeyM') return $('map').close(); if (document.querySelector('dialog[open]')) return; if (e.key === '?') return act.help(); if (KEYS[e.code]) act[KEYS[e.code]]();
+  if ($('map').open && e.code === 'KeyM') return $('map').close(); if ($('goals').open && e.code === 'KeyJ') return $('goals').close(); if (document.querySelector('dialog[open]')) return; if (e.key === '?') return act.help(); if (KEYS[e.code]) act[KEYS[e.code]]();
 });
 $('prompt').onclick = () => { if (!game.rise()) game.interact(); if (document.activeElement === $('prompt')) $('view').focus(); }; // or the next Space would press it again
 

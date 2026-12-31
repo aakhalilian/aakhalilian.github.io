@@ -41,7 +41,7 @@ const dentable = (s, frag) => { s.vertexShader = s.vertexShader.replace('#includ
 // Glossy paint, with the wheel arches cut out of the bodywork
 function paintMaterial(t, map, color = '#fff', sore = false) {
   const m = new THREE.MeshStandardMaterial({ color, map: t.bike ? null : map, roughness: .24, metalness: .12 }); if (t.bike) return m;
-  const arch = { value: new THREE.Vector4(t.wb[0], t.wb[1], t.r, t.r + .075) };
+  const arch = { value: new THREE.Vector4(t.wb[0], t.wb[1], t.r, t.armour ? 0 : t.r + .075) };
   m.onBeforeCompile = s => { s.uniforms.uArch = arch; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP; uniform vec4 uArch;').replace('#include <map_fragment>', 'if(length(vec2(min(abs(vLP.z-uArch.x),abs(vLP.z-uArch.y)),vLP.y-uArch.z))<uArch.w) discard;\n#include <map_fragment>' + (sore ? DENT_PAINT : '')); if (sore) { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + DENT_BUMP); dentable(s, true); } };
   m.customProgramCacheKey = () => sore ? 'arch-sore' : 'arch'; return m;
 }
@@ -56,12 +56,12 @@ export class Vehicle {
     const add = (geo, mat, cast) => { if (!geo) return null; const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; this.body.add(m); return m; };
     if (g.art) { const tex = t.logo ? vanArt(t) : truckArt()[(Math.random() * 3) | 0], mat = tex.userData.mat ||= new THREE.MeshStandardMaterial({ map: tex, roughness: .6 }), [w, hh, ax, ay, az] = g.art, pg = tex.userData.geo ||= new THREE.PlaneGeometry(w, hh); for (const s of [-1, 1]) { const m = add(pg, mat, false); m.position.set(s * ax, ay, az); m.rotation.y = s * Math.PI / 2; } }
     if (g.sign) { const [w, hh, ax, ay, az] = g.sign, m = add(shared.signGeo ||= new THREE.PlaneGeometry(w, hh), shared.signMat ||= new THREE.MeshBasicMaterial({ map: busSign() }), false); m.position.set(ax, ay, az); }
-    const slots = t.bike ? [[0, 1], [0, 0]] : [[1, 1], [-1, 1], [1, 0], [-1, 0]];
+    const slots = t.bike ? [[0, 1], [0, 0]] : g.hubs.map((_, i) => [i % 2 ? -1 : 1, i < 2 ? 1 : 0]);
     if (t.bike) { // bikes lean and steer, so they are ordinary meshes
       add(g.paint, paintMaterial(t, null, this.color), true); add(g.trim, M.trim, true); add(g.head, M.head, false); add(g.tail, this.tailMat = new THREE.MeshBasicMaterial({ color: '#5a0f0c' }), false);
       this.riders = [add(rider(type, false), M.trim, true), add(rider(type, true), M.trim, true)]; this.riders.forEach(r => { r.visible = false; }); this.fork = new THREE.Group(); this.body.add(this.fork); const f = new THREE.Mesh(g.fork, M.trim); f.position.z = -t.wb[1]; this.fork.position.z = t.wb[1]; this.fork.add(f); if (t.p.pedal) this.makePedals(M.trim);
     }
-    this.wheels = slots.map(([sx, f], i) => { const p = new THREE.Group(), w = t.bike ? new THREE.Mesh(g.wheel, M.trim) : new THREE.Object3D(); w.castShadow = true; p.position.set(g.hubs[i][0], g.hubs[i][1], t.bike && f ? 0 : g.hubs[i][2]); p.add(w); (t.bike ? f ? this.fork : this.body : this.root).add(p); return { p, w, front: !!f && !t.bike }; });
+    this.wheels = slots.map(([sx, f], i) => { const p = new THREE.Group(), w = t.bike ? new THREE.Mesh(g.wheel, M.trim) : new THREE.Object3D(); w.castShadow = true; p.position.set(g.hubs[i][0], g.hubs[i][1], t.bike && f ? 0 : g.hubs[i][2]); p.add(w); const k = g.hubs[i][3] || 1; p.scale.setScalar(k); (t.bike ? f ? this.fork : this.body : this.root).add(p); return { p, w, k, front: !!f && !t.bike }; });
     const n = Math.max(2, Math.ceil(t.L / (t.W * .95))), rad = this.rad = t.bike ? .3 : t.W / 2 + .03; /* the ends of a handlebar are forgiven */ this.circles = Array.from({ length: n }, (_, i) => (t.L / 2 - rad) * (1 - 2 * i / (n - 1))); // collision shape: a row of circles
     scene.add(this.root); this.sync(0);
   }
@@ -191,7 +191,7 @@ export class Vehicle {
     if (this.riders) { this.riders[0].visible = this.mode === 'lane'; this.riders[1].visible = this.mode === 'player'; this.fork.rotation.y = -(this.steer + (this.mode === 'player' ? this.shake || 0 : 0) * 1.5) * .8; if (this.pedals) this.turnPedals(dt, ride); }
     this.bounce = (this.bounce || 0) * Math.exp(-dt * 7);
     this.root.position.set(this.x, this.y, this.z); this.root.rotation.set(this.pitch, this.h, 0); this.body.rotation.set(this.lean, 0, this.roll); this.body.position.y = -this.bounce + (bike ? Math.abs(this.lean) * (this.t.wb[1] - this.t.wb[0]) / 2 : 0); // a wheel in the air lifts the whole bike
-    this.spin += this.forward / this.t.r * dt; for (const w of this.wheels) { w.w.rotation.x = this.spin; if (w.front) w.p.rotation.y = -this.steer; }
+    this.spin += this.forward / this.t.r * dt; for (const w of this.wheels) { w.w.rotation.x = this.spin / w.k; if (w.front) w.p.rotation.y = -this.steer; }
     const br = this.input.brake && this.forward > .5 || this.braking; this.tail = br ? 3.2 - Vehicle.lights * 1.5 : .5 + Vehicle.lights * .9; if (this.tailMat) this.tailMat.color.setRGB(this.tail, this.tail * .04, this.tail * .03);
   }
 
@@ -242,12 +242,12 @@ export class Fleet {
   batch(type, lo, sore) {
     const k = type + lo + (sore ? 'x' : ''); if (this.b[k]) return this.b[k]; const g = model(type, lo), t = g.t, x = +sore, cap = sore ? 32 : [48, 90, 200][lo], mats = (this[type] ||= [])[x] ||= paintMaterial(t, g.panels, '#fff', sore), hits = sore ? this.dents(cap) : null, own = q => sore ? this.own(q, hits) : q, lampGeo = this.own(g.lamp, hits || []); lampGeo.setAttribute('lit', new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage));
     const glass = sore ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage) : null, restGeo = own(g.rest); if (sore) restGeo.setAttribute('glass', glass);
-    const B = this.b[k] = { n: 0, cap, hits, glass, body: this.make(own(g.body), mats, cap, true), rest: this.make(restGeo, this.rest[x], cap, !lo), lamp: this.make(lampGeo, this.lamp[x], cap, false), wheel: lo || t.bike ? null : this.make(g.wheel, materials().trim, cap * 4, true) }; B.body.setColorAt(0, new THREE.Color(1, 1, 1)); return B;
+    const B = this.b[k] = { n: 0, cap, hits, glass, body: this.make(own(g.body), mats, cap, true), rest: this.make(restGeo, this.rest[x], cap, !lo), lamp: this.make(lampGeo, this.lamp[x], cap, false), wheel: lo || t.bike ? null : this.make(g.wheel, materials().trim, cap * g.hubs.length, true), per: g.hubs.length }; B.body.setColorAt(0, new THREE.Color(1, 1, 1)); return B;
   }
   put(type, lo, matrix, color, tail, on, wheels, dents, glass) {
     let B = this.batch(type, lo, !!dents); if (dents && B.n >= B.cap) B = this.batch(type, lo, false); if (B.n >= B.cap) return; const n = B.n++; B.body.setMatrixAt(n, matrix); B.rest.setMatrixAt(n, matrix); B.lamp.setMatrixAt(n, matrix); B.body.setColorAt(n, color); B.lamp.geometry.attributes.lit.setXY(n, tail, on);
     if (B.hits) for (let i = 0; i < 3; i++) { const d = dents[i]; if (d) B.hits[i].setXYZW(n, d.x, d.z, d.k, d.a); else B.hits[i].setXYZW(n, 0, 0, 0, 0); } if (B.glass) B.glass.setXYZW(n, ...(glass || [0, 0, 0, 0]));
-    if (B.wheel && wheels) wheels.forEach((w, i) => B.wheel.setMatrixAt(n * 4 + i, w.w ? w.w.matrixWorld : w));
+    if (B.wheel && wheels) wheels.forEach((w, i) => B.wheel.setMatrixAt(n * B.per + i, w.w ? w.w.matrixWorld : w));
   }
   // The dark patch where a car meets the road
   ground(m, t) { if (this.dark >= 420) return; this.m.copy(m).scale(this.size.set(t.W * (t.bike ? 1.1 : 1.36), 1, t.L * 1.14)); this.shade.setMatrixAt(this.dark++, this.m); }
@@ -260,7 +260,7 @@ export class Fleet {
     }
     lot?.each(cam.x, cam.z, 210, s => { if (s.v || s.gone) return; const d = Math.hypot(s.x - cam.x, s.z - cam.z, cam.y); if (d > 210 || !sight.sees(s.x, s.y + 1, s.z, TYPES[s.type].L / 2 + 1.6)) return; if (d < 120) this.ground(s.m, TYPES[s.type]); this.put(s.type, level(d), s.m, s.color, .4 - L * .3, 0, s.wheels ||= model(s.type).hubs.map(h => new THREE.Matrix4().makeTranslation(...h).premultiply(s.m))); });
     const send = (m, n, k = 1) => { m.count = n * k; m.visible = n > 0; if (!n) return; const a = m.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, n * k * 16); a.needsUpdate = true; if (m.instanceColor) { m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, n * 3); m.instanceColor.needsUpdate = true; } };
-    for (const k in this.b) { const B = this.b[k]; if (B.n && B.hits) for (const a of [...B.hits, B.glass]) { a.clearUpdateRanges(); a.addUpdateRange(0, B.n * 4); a.needsUpdate = true; } send(B.body, B.n); send(B.rest, B.n); send(B.lamp, B.n); if (B.wheel) send(B.wheel, B.n, 4); if (B.n) { const l = B.lamp.geometry.attributes.lit; l.clearUpdateRanges(); l.addUpdateRange(0, B.n * 2); l.needsUpdate = true; } } send(this.beams, beams); send(this.shade, this.dark);
+    for (const k in this.b) { const B = this.b[k]; if (B.n && B.hits) for (const a of [...B.hits, B.glass]) { a.clearUpdateRanges(); a.addUpdateRange(0, B.n * 4); a.needsUpdate = true; } send(B.body, B.n); send(B.rest, B.n); send(B.lamp, B.n); if (B.wheel) send(B.wheel, B.n, B.per); if (B.n) { const l = B.lamp.geometry.attributes.lit; l.clearUpdateRanges(); l.addUpdateRange(0, B.n * 2); l.needsUpdate = true; } } send(this.beams, beams); send(this.shade, this.dark);
   }
 }
 Fleet.fwd = new THREE.Matrix4(); Fleet.slim = new THREE.Vector3(.55, 1, 1);
@@ -283,7 +283,7 @@ export class Lot {
   update(game) {
     const { p, scene } = game, wake = (x, z, rad) => this.each(x, z, rad, s => { if (s.v || s.gone || Math.hypot(s.x - x, s.z - z) > rad) return; const v = s.v = new Vehicle(scene, s.type, s.x, s.z, s.h, s.color); v.spot = s; game.vehicles.push(v); });
     wake(p.x, p.z, 15 + (p.car ? p.car.speed * .25 : 0)); for (const v of [...game.vehicles]) if (v !== p.car && v.mode === 'loose' && v.speed > 1) wake(v.x, v.z, 11);
-    let drop = false; for (const v of game.vehicles) { const s = v.spot; if (!s || v === p.car) continue; const d = Math.hypot(v.x - p.x, v.z - p.z), home = v.mode === 'parked' && Math.hypot(v.x - s.x, v.z - s.z) < .05; if (home ? d > 45 : d > 270) { v.dead = drop = true; s.v = null; scene.remove(v.root); } } // anything you moved goes back once you are far away
+    let drop = false; for (const v of game.vehicles) { const s = v.spot; if (!s || v === p.car) continue; const d = Math.hypot(v.x - p.x, v.z - p.z), home = v.mode === 'parked' && Math.hypot(v.x - s.x, v.z - s.z) < .05; if (home ? d > 45 : d > 270 || s.own && d > 60 && !game.inView(v.x, v.z)) { /* a car from an open garage goes back as soon as you have walked off, so you can borrow it again */ v.dead = drop = true; s.v = null; scene.remove(v.root); } } // anything you moved goes back once you are far away
     if (drop) game.vehicles = game.vehicles.filter(v => !v.dead);
   }
 }

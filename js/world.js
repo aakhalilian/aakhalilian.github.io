@@ -8,6 +8,7 @@ import { split } from './sight.js';
 import * as S from './signs.js';
 import { City, nightlife, inSquare } from './city.js';
 import { Streets } from './streets.js';
+import { Rim, onRim } from './rim.js';
 import { Lots } from './lots.js';
 import { Harbor } from './harbor.js';
 import { gloss } from './boats.js';
@@ -16,7 +17,7 @@ import { Gardens } from './gardens.js';
 import { Plaza } from './plaza.js';
 import { Airport } from './airport.js';
 import { Solids } from './solid.js';
-import { landHeight, makeLand, EDGES, inHarbor, inEstates, inField, street as landStreet, hit, FIELDS, FLOORS } from './land.js';
+import { landHeight, joinHeight, makeLand, EDGES, inHarbor, inEstates, inField, street as landStreet, hit, FIELDS, FLOORS } from './land.js';
 
 export const PITCH = 72, HALF = 8, COLS = 8, ROWS = 7, X0 = -288, Z0 = -252;
 export const nodeX = i => X0 + i * PITCH, nodeZ = j => Z0 + j * PITCH;
@@ -45,11 +46,12 @@ const bend = x => { const u = Math.max(0, Math.min(1, (Math.abs(x) - 264) / 80))
 export const strand = (x, z) => { const t = bend(x); return z < 276 ? z : 285 - 24 * t + (z - 285) * (25 - 22 * t) / 25; }; // the place out here that is as deep as z is in the middle of the beach
 export function groundHeight(x, z) {
   if (inRect(x, z, PIER) || inRect(x, z, WHEEL_DECK)) return KERB;
+  if (Math.abs(x) > 279 && Math.abs(x) < 301) { const j = joinHeight(x, z); if (j !== null) return j; }
   const land = landHeight(x, z); if (land !== null) return land;
   if (z < -274) return N.hillHeight(x, z);
   if (x < EDGE.w || x > EDGE.e) return -7;
   if (z > 260) { const y = shore(x, z); if (y < 0) return Math.max(-7, y); }
-  const ramp = rampHeight(x, z); if (ramp) return ramp;
+  const ramp = rampHeight(x, z); if (ramp > KERB) return ramp; if (onRim(x, z)) return KERB; if (ramp) return ramp;
   if (x > X0 && x < -X0 && z > Z0 && z < Z0 + ROWS * PITCH) {
     const lx = (x - X0) % PITCH, lz = (z - Z0) % PITCH;
     if (lx > HALF && lx < PITCH - HALF && lz > HALF && lz < PITCH - HALF) return KERB;
@@ -100,10 +102,27 @@ export const PROJECT_SPOTS = [spot(4, 4, 'W'), spot(5, 2, 'S'), spot(2, 2, 'E'),
 export const PLACE_SPOTS = [spot(3, 5, 'E'), spot(5, 6, 'S')];
 
 /* ---------- geometry helpers ---------- */
-// After dark every window is its own room: some dark, some warm, some cool, the odd one lit by a screen
-function rooms(mat) {
-  const f = mat.onBeforeCompile; mat.onBeforeCompile = s => { f(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-    { vec2 wi=floor(vEmissiveMapUv*8.)+floor(vColor.rg*97.+.5); float wh=fract(sin(dot(wi,vec2(127.1,311.7)))*43758.5453), wt=fract(wh*37.); totalEmissiveRadiance*=(wh<.22?.08:.5+1.1*wh)*(wt>.95?vec3(1.3,.45,1.2):wt>.9?vec3(.4,.8,1.5):mix(vec3(1.12,.84,.55),vec3(.86,.96,1.15),wt)); }`); }; return mat;
+// After dark there is a room behind every window: a ceiling with lamps, a back wall and a floor, seen at the angle you look in. Offices light up by the floor and by the tenant, homes flat by flat.
+// The cells are the bays of facade(), in textures.js. Old towers get offices as well, with warmer lamps.
+const HOMES = new Set(['brick', 'stucco', 'loft', 'deco']);
+function rooms(mat, home) {
+  const f = mat.onBeforeCompile; mat.onBeforeCompile = s => { f(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+    float hs(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }`).replace('#include <emissivemap_fragment>', `
+    if(emissive.r>.004){
+      vec2 g=vRoughnessMapUv*8., id=floor(g), c=g-id, fw=fwidth(g); float far=smoothstep(.45,1.1,max(fw.x,fw.y)), pane=1.-smoothstep(.22,.62,texelRoughness.g), b=floor(dot(vColor.rgb,vec3(97.,331.,713.))+.5);
+      float lit=0., warm=.5, k=1.; vec3 lamp;
+      ${home ? `vec2 flat2=vec2(floor((id.x+floor(hs(vec2(id.y,b))*2.))*.5),id.y+b*.37); float h=hs(flat2), one=hs(id+b*.71); lit=h<.36?step(one,.86):step(one,.1); k=.4+.95*hs(id*1.7+b); warm=hs(flat2+9.); lamp=mix(vec3(1.,.5,.18),vec3(1.,.74,.42),warm); if(hs(flat2+4.)>.93) lamp=vec3(.42,.66,1.);`
+    : `float h=hs(vec2(id.y,b)), w=2.+floor(hs(vec2(id.y+31.,b))*4.); vec2 firm=vec2(floor((id.x+floor(h*9.))/w),id.y+b*.37); float o=hs(firm), one=hs(id+b*.71); lit=h<.15?step(one,.97):h<.3?step(one,.04):max(step(o,.4)*step(one,.93),step(one,.07)); k=(h<.15?.7:.42+.75*hs(firm+3.)); warm=hs(firm+7.); lamp=warm<.7?mix(vec3(1.,.62,.27),vec3(1.,.8,.5),warm*1.43):mix(vec3(.95,.93,.8),vec3(.6,.82,1.),(warm-.7)*3.3);`}
+      float room=mix(.34,.86,c.y); // from far away: brighter under the ceiling
+      float d=length(vViewPosition), near=1.-smoothstep(120.,260.,d); if(lit*pane*near>.01){
+        vec3 up=(viewMatrix*vec4(0.,1.,0.,0.)).xyz, N=normalize(vNormal), T=normalize(cross(up,N)), e=-vViewPosition/d; vec3 v=vec3(dot(e,T),dot(e,up),max(.05,-dot(e,N))), p=vec3(c.x*3.2,c.y*3.4,0.);
+        float D=${home ? '3.6' : '6.5'}+2.*hs(id+5.), ty=v.y>0.?(3.15-p.y)/max(v.y,1e-3):(p.y-.1)/max(-v.y,1e-3), t=min(max(ty,0.),D/v.z); ${home ? 'float tx=(v.x>0.?3.2-p.x:p.x)/max(abs(v.x),1e-3); t=min(t,tx);' : ''} vec3 q=p+v*t; float s;
+        if(t==ty&&v.y>0.){ s=.62; ${home ? 's+=1.5*(1.-smoothstep(.12,.34,length(q.xz-vec2(1.6,1.7))));' : 'vec2 l=abs(fract(vec2(q.x/1.6,(q.z+.4)/2.2))-.5); s+=1.7*(1.-smoothstep(.16,.2,l.x))*(1.-smoothstep(.07,.12,l.y));'} } // ceiling, with its lamps
+        else if(t==ty) s=.2; else { float y=q.y, u=${home ? 't==tx?q.z:q.x' : 'q.x'}+id.x*3.2, f=hs(vec2(floor(u*${home ? '1.1' : '.8'}),b+id.y)); s=mix(.42,.72,smoothstep(.4,2.8,y)); if(y<.55+f*1.25&&f>.3) s*=.34; else if(y>1.4&&y<2.2&&fract(f*7.)>.6&&abs(fract(u*${home ? '1.1' : '.8'})-.5)<.3) s*=${home ? '.55' : '1.35'}; } // furniture, and things on the wall
+        s*=1.-.055*q.z; ${home ? 'if(hs(id+b+2.)>.62) s=.5+.1*sin(c.x*75.)*(1.-smoothstep(20.,60.,d)); /* curtains drawn */' : ''} room=mix(room,s*1.15,near); }
+      vec3 light=lamp*k*lit*room; light=mix(light,vec3(1.,.7,.4)*${home ? '.17' : '.22'},far);
+      totalEmissiveRadiance=emissive*(light*pane*1.12+diffuseColor.rgb*(1.-pane)*(vec3(1.,.6,.3)*.2*exp(-max(vWP.y,0.)*.075)+vec3(.05,.065,.1))); // and the walls catch the glow of the street
+    } else totalEmissiveRadiance=vec3(0.);`); }; return mat;
 }
 const tmpC = new THREE.Color();
 export class Builder {
@@ -202,7 +221,7 @@ export class World {
     this.lite = lite; this.spills = []; this.theatres = [];
     this.scene = scene; this.site = site; this.stops = stops; this.col = new Colliders(); this.air = new Solids(this.col); this.r = T.rng(2024);
     this.signal = { ns: true, ew: false }; this.boxes = []; this.neon = []; this.lit = []; this.parked = []; this.footprints = []; this.knock = []; this.still = [];
-    this.B = { roof: new Builder(), pave: new Builder(), mark: new Builder(), shop: new Builder(), signs: new Builder(), ads: new Builder(), nsR: new Builder(), nsG: new Builder(), ewR: new Builder(), ewG: new Builder(), names: new Builder(), tube: new Builder(), tick: new Builder(), marq: new Builder() };
+    this.B = { roof: new Builder(), pave: new Builder(), mark: new Builder(), shop: new Builder(), signs: new Builder(), ads: new Builder(), nsR: new Builder(), nsG: new Builder(), ewR: new Builder(), ewG: new Builder(), names: new Builder(), wash: new Builder(), tube: new Builder(), tick: new Builder(), marq: new Builder() };
     this.styles = ['glass', 'grid', 'strip', 'brick', 'stucco', 'pier', 'chicago', 'dark', 'loft', 'deco'];
     this.styles.forEach(s => this.B[s] = new Builder());
     this.lamps = []; this.trees = []; this.palms = []; this.beacons = []; this.props = []; this.spots = []; this.seats = [];
@@ -211,7 +230,7 @@ export class World {
   async build(breathe) {
     this.D = {}; this.LOTS = LOTS; this.surveyHarbor(); this.surveyEstates(); makeLand(); PAVED.push((x, z, y) => { if (inHarbor(x, z)) { if (y < -.4) return 'wood'; if (z > 228 || Math.hypot(x + 629, z + 140) < 6.4) return 'hard'; const F = FIELDS.harbor, i = Math.round((x - F.x0) / 2), j = Math.round((z - F.z0) / 2); return z > -300 && F.near[j * F.nx + i] < 17 ? 'hard' : FLOORS.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.at(x, z) !== null) ? 'hard' : null; } return inEstates(x, z) && FLOORS.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.at(x, z) !== null) ? 'hard' : null; }); await breathe(); this.ground(); this.roads(); await breathe(); this.streets(); await breathe();
     for (let i = 0; i < COLS; i++) { for (let j = 0; j < ROWS; j++) this.block(i, j); await breathe(); }
-    for (const step of [this.beach, this.promenade, this.hills, this.ramps, this.strings, this.harbor, this.plaza, this.estates, this.airport, this.poolWater]) { step.call(this); await breathe(); } await this.finish(breathe);
+    for (const step of [this.beach, this.promenade, this.hills, this.ramps, this.strings, this.rim, this.harbor, this.plaza, this.estates, this.airport, this.poolWater]) { step.call(this); await breathe(); } await this.finish(breathe);
     for (const step of [this.plants, this.lampposts, this.makeProps, this.launch, this.pier]) { await breathe(); step.call(this); } nightlife(this); this.bridge.finish(); await breathe();
   }
   get names() { return STREETS; }
@@ -220,11 +239,11 @@ export class World {
 
   ground() {
     const { roof } = this.B, asphalt = weatherproof(new THREE.MeshStandardMaterial({ map: T.asphalt(), roughness: .92, color: 0xffffff }), { puddles: 1 });
-    asphalt.map.repeat.set(592 / 14, 520 / 14); this.asphalt = asphalt; this.halts = []; this.boards = []; this.dusk = [];
+    asphalt.map.repeat.set(592 / 14, 520 / 14); this.asphalt = asphalt; this.halts = []; this.named = []; this.flags = []; this.plaques = []; this.boards = []; this.dusk = [];
     this.meadowMat = weatherproof(new THREE.MeshStandardMaterial({ roughness: 1 }), { head: N.TRACK_GLSL, extra: N.MEADOW, key: 'meadow' }); this.meadowMat.defines.UNDERFOOT = ''; // all of it is ground, however steep: see the shadows in sky.js
     const road = new THREE.Mesh(new THREE.PlaneGeometry(592, 520).rotateX(-Math.PI / 2), asphalt); road.receiveShadow = true; this.scene.add(road);
     const strip = (x0, x1, z0, z1, col) => roof.top((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, z1 - z0, col);
-    strip(-344, -296, -260, 260, '#7d8a4c'); strip(296, 344, -260, -184, '#8d9094'); strip(-344, 344, -274, -260, '#7f8c48'); // edge to edge: sheets that overlap at the same height flicker
+    strip(296, 344, -260, -184, '#8d9094'); // edge to edge: sheets that overlap at the same height flicker
     for (const [x, a, b] of [[-344, -276, -262], [-344, -242, 264], [344, -188, -184]]) roof.box(x + Math.sign(x) * .4, -7, (a + b) / 2, 1.2, 7.35, b - a, '#77716a'); // with gaps for the bridge and the road along the shore
     // sand, then a slope down into the water
     const sand = new THREE.PlaneGeometry(688, 96, 172, 48).rotateX(-Math.PI / 2).translate(0, 0, 308), P = sand.attributes.position;
@@ -250,7 +269,7 @@ export class World {
     for (let i = 0; i <= COLS; i++) for (let j = 0; j <= ROWS; j++) {
       const x = nodeX(i), z = nodeZ(j); disc(x + 1.5, z - 2, .42, '#2b2d30'); disc(x + 1.5, z - 2, .33, '#3b3e42', y + .004);
       for (const v of [0, 1]) if (v ? j < ROWS : i < COLS) { const a = 14 + rr() * 40, o = (rr() - .5) * 8, px = v ? x + o : x + a, pz = v ? z + a : z + o; if (rr() < .7) { disc(px, pz, .4, '#2b2d30', y + .003); disc(px, pz, .31, '#3e4145', y + .007); } if (rr() < .6) m.top(v ? x - o * .7 : x + 60 - a, .012, v ? z + 60 - a : z - o * .7, v ? 1.6 + rr() * 1.5 : 3 + rr() * 5, v ? 3 + rr() * 5 : 1.6 + rr() * 1.5, rr() < .5 ? '#303236' : '#55575b'); }
-      const pole = [x + 8.7, z - 8.7]; if (j === ROWS) { this.B.roof.box(pole[0], 0, pole[1], .14, 5.4, .14, '#3b3f43'); this.col.round(pole[0], pole[1], .14, 5.4); } // street names on two blades. Along the beach there is no traffic light to hang them on
+      const pole = [x + 8.7, z - 8.7]; if (j === ROWS) { this.named.push({ x: pole[0], y: 0, z: pole[1], h: 5.4, blades: [{ row: i, y: 4.5, a: Math.PI / 2 }, { row: COLS + 1 + j, y: 4.92, a: 0 }] }); continue; } // street names on two blades. Along the beach there is no traffic light to hang them on
       [[0, i], [1, COLS + 1 + j]].forEach(([k, n]) => { const v0 = 1 - (n + 1) / STREETS.length, v1 = 1 - n / STREETS.length, Y0 = 4.5 + k * .42, cx = pole[0], cz = pole[1], c = new THREE.Color(1, 1, 1); for (const f of [1, -1]) k ? this.B.names.quad([cx - f * .95, Y0, cz + f * .13], [cx + f * .95, Y0, cz + f * .13], [cx + f * .95, Y0 + .36, cz + f * .13], [cx - f * .95, Y0 + .36, cz + f * .13], [0, 0, f], [0, v0, 1, v1], c) : this.B.names.quad([cx + f * .13, Y0, cz + f * .95], [cx + f * .13, Y0, cz - f * .95], [cx + f * .13, Y0 + .36, cz - f * .95], [cx + f * .13, Y0 + .36, cz + f * .95], [f, 0, 0], [0, v0, 1, v1], c); });
     }
     // Traffic lights: a mast on the far right of each approach
@@ -280,7 +299,7 @@ export class World {
     b.walls(x, y, z, w, h, d, col, a => [ou / 8, ov / 8, (ou + Math.max(1, Math.round(a / fw))) / 8, (ov + nf) / 8]);
     const top = y + h, roof = this.B.roof; roof.top(x, top, z, w, d, '#7c7b78');
     if (parapet) { const c = tmpC.set(col).clone().multiplyScalar(.82).getStyle(); for (const s of [-1, 1]) { roof.box(x + s * (w / 2 - .15), top, z, .3, .9, d, c); roof.box(x, top, z + s * (d / 2 - .15), w, .9, .3, c); } }
-    for (let k = 0; k < 2 + this.r() * 3; k++) { const X = x + (this.r() - .5) * w * .6, Z = z + (this.r() - .5) * d * .6, W = 1.4 + this.r() * 2, H = .9 + this.r() * 1.3, D = 1.4 + this.r() * 2; roof.box(X, top, Z, W, H, D, this.pick(['#9a9d9f', '#85888a', '#b1b0aa'])); this.col.box(X, Z, W, D, H, top); }
+    for (let k = 0; k < 2 + this.r() * 3; k++) { const X = x + (this.r() - .5) * w * .6, Z = z + (this.r() - .5) * d * .6 + k * .03, W = 1.4 + this.r() * 2, H = .9 + this.r() * 1.3, D = 1.4 + this.r() * 2; roof.box(X, top, Z, W, H, D, this.pick(['#9a9d9f', '#85888a', '#b1b0aa'])); this.col.box(X, Z, W, D, H, top); }
     if (collide) { this.col.box(x, z, w, d, top).rim = parapet ? .9 : 0; this.footprints.push([x, z, w, d]); }
     if (top < 32 && parapet && this.r() < .3) for (let k = 0; k < 3; k++) this.trees.push({ x: x + (this.r() - .5) * w * .7, y: top - .1, z: z + (this.r() - .5) * d * .7, s: .28 + this.r() * .16 }); // roof gardens
     return top;
@@ -288,7 +307,7 @@ export class World {
 
   block(i, j) {
     const cx = nodeX(i) + 36, cz = nodeZ(j) + 36, zn = zone(i, j), { pave, roof } = this.B, r = this.r;
-    pave.walls(cx, -.05, cz, 56, KERB + .05, 56, '#a9a8a2', a => [0, 0, a * .125, .02]); pave.top(cx, KERB, cz, 56, 56, '#b9b8b2');
+    pave.walls(cx, -.05, cz, 56, KERB + .05, 56, '#a9a8a2', a => [0, 0, a * .125, .02]); for (const s of [-1, 1]) { pave.top(cx, KERB, cz + s * 26, 56, 4, '#b9b8b2'); pave.top(cx + s * 26, KERB, cz, 4, 48, '#b9b8b2'); } // nothing under the middle: from the air two sheets this close flicker
     const inner = { park: '#5f8a3c', heights: '#6f9445', port: '#7f8286', downtown: '#a7a49d', legacy: '#958f85', midtown: '#9c9990', beach: '#c9bd9f' }[zn];
     roof.top(cx, KERB + .01, cz, 48, 48, inner);
     const stops = this.stops.filter(s => s.spot && s.spot.i === i && s.spot.j === j);
@@ -339,8 +358,8 @@ export class World {
   }
   shelter(X, Z, dx, box, flat, yaw) {
     const g = '#a9c9d6', f = '#3c4247'; box(0, 25.75, .35, 4.2, 1.75, .05, g); for (const k of [-2.1, 2.1]) { box(k, 25.75, 0, .09, 2.45, .09, f); box(k, 26.95, 0, .09, 2.45, .09, f); } box(2.1, 26.35, .3, .05, 1.8, 1.1, '#f0a83a'); box(0, 26.4, 2.45, 4.7, .12, 1.7, f); box(-.4, 26.05, .42, 2.6, .07, .42, '#8a5f3e'); for (const k of [-1.4, .6]) box(k, 26.05, 0, .07, .42, .36, f);
-    box(-3.4, 27.3, 0, .07, 2.7, .07, f); box(-3.4, 27.3, 2.25, .62, .62, .05, '#2f6fb0'); flat(0, 27.83, 15, .34, '#e2b23a', KERB + .018); for (let k = -7; k <= 7; k += 1.4) flat(k, 29.4, .8, .12, '#e2b23a', .028); flat(0, 30.8, 15.6, .12, '#e2b23a', .028);
-    this.col.round(X(-3.4, 27.3), Z(-3.4, 27.3), .08, 3); this.col.box(X(0, 25.75), Z(0, 25.75), dx ? .3 : 4.3, dx ? 4.3 : .3, 3); this.seats.push({ kind: 'bench', x: X(-.4, 26.05), y: KERB, z: Z(-.4, 26.05), a: yaw });
+    this.flags.push({ x: X(-3.4, 27.3), y: KERB, z: Z(-3.4, 27.3), a: yaw }); flat(0, 27.83, 15, .34, '#e2b23a', KERB + .018); for (let k = -7; k <= 7; k += 1.4) flat(k, 29.4, .8, .12, '#e2b23a', .028); flat(0, 30.8, 15.6, .12, '#e2b23a', .028);
+    this.col.box(X(0, 25.75), Z(0, 25.75), dx ? .3 : 4.3, dx ? 4.3 : .3, 3); this.seats.push({ kind: 'bench', x: X(-.4, 26.05), y: KERB, z: Z(-.4, 26.05), a: yaw });
   }
 
   // The building for a stop: always the brightest thing on its street.
@@ -374,6 +393,8 @@ export class World {
       this.air.add({ x, z, w: W * 2, d: D * 2, low: () => top - .5, top: l => top + 2.6 * (1 - Math.abs(l) / W) }); const n = new THREE.Vector3(0, W, 2.6).normalize(); // gabled roof
       k.quad([x - W, top, z + D], [x, H, z + D], [x, H, z - D], [x - W, top, z - D], [-n.z, n.y, 0], [0, 0, 1, 1], c); k.quad([x, H, z + D], [x + W, top, z + D], [x + W, top, z - D], [x, H, z - D], [n.z, n.y, 0], [0, 0, 1, 1], c);
       const cw = new THREE.Color(col); for (const s of [1, -1]) { const A = [x - s * W, top, z + s * D], Bq = [x + s * W, top, z + s * D], P = [x, H, z + s * D]; k.quad(A, Bq, P, P, [0, 0, s], [0, 0, 1, 1], cw); }
+      { const f = b ? [0, b] : [a, 0], [fx, fz] = f, half = fz ? d / 2 : w / 2, at = (l, o) => [x + fx * o + fz * l, z + fz * o + fx * l], bx = (l, o, y, wl, hh, wo, c, B = k) => { const [X, Z] = at(l, o); B.box(X, KERB + y, Z, fz ? wl : wo, hh, fz ? wo : wl, c); }; // the way in: a door with a step, a path to the pavement and a hedge on both sides of it
+        bx(0, half + (8 - half) / 2, -.02, 1.5, .05, 8 - half, '#c9bfae'); bx(0, half + .45, 0, 1.9, .16, .9, '#b7b0a3'); bx(0, half + .04, .16, 1.1, 2.15, .12, '#5a4330'); bx(0, half + .5, 2.5, 2.2, .12, 1.1, rc); for (const s of [-1, 1]) { bx(s * 4.2, 7.4, 0, 6, .75, .6, '#4d7a3a'); bx(s * 4.2, 7.4, .75, 5.8, .1, .45, '#5b8a40'); const [X, Z] = at(s * 4.2, 7.4); this.col.box(X, Z, fz ? 6 : .6, fz ? .6 : 6, 1); } }
       if (this.r() < .45) { k.top(x + a * 1, KERB + .04, z + (b || 1) * 6.6, 5, 2.6, '#39b3c6'); }
       this.trees.push({ x: x + 6.4, z: z + 6.2, s: .55 + this.r() * .3 });
     });
@@ -508,11 +529,11 @@ export class World {
     const std = o => weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }));
     this.mat = { roof: std({ roughness: .88 }), boat: gloss(std({ roughness: .42, emissive: '#ffcf8a', emissiveIntensity: 0 })), pave: std({ roughness: .9, map: T.paving() }), mark: std({ roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
     this.dusk.push(this.mat.boat); this.airportPaint(std);
-    for (const [i, s] of this.styles.entries()) { this.mat[s] = rooms(weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...T.facade(s, 40 + i), roughness: 1, metalness: s === 'glass' ? .25 : 0, emissive: '#fff', emissiveIntensity: 0 }), { key: 'rooms' })); this.lit.push(this.mat[s]); await breathe(); }
+    for (const [i, s] of this.styles.entries()) { this.mat[s] = rooms(weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...T.facade(s, 40 + i, this.lite ? 512 : 1024), roughness: 1, metalness: s === 'glass' ? .25 : 0, emissive: '#fff', emissiveIntensity: 0 }), { key: HOMES.has(s) ? 'homes' : 'offices' }), HOMES.has(s)); this.lit.push(this.mat[s]); await breathe(); }
     this.mat.shop = new THREE.MeshStandardMaterial({ ...S.frontAtlas(), roughness: .5, emissive: '#fff', emissiveIntensity: 0 }); this.lit.push(this.mat.shop); await breathe();
-    this.mat.signs = new THREE.MeshBasicMaterial({ map: S.signAtlas() }); await breathe(); this.mat.ads = S.screenMaterial(S.adAtlas(this.lite), surface.uTime); await breathe(); this.mat.tube = new THREE.MeshBasicMaterial({ vertexColors: true }); this.mat.tick = new THREE.MeshBasicMaterial({ map: S.ticker() }); this.mat.marq = new THREE.MeshBasicMaterial({ map: S.marquees() }); this.mat.names = new THREE.MeshStandardMaterial({ map: T.streetNames(STREETS), roughness: .5 }); this.neon.push(this.mat.signs);
+    this.mat.signs = new THREE.MeshBasicMaterial({ map: S.signAtlas() }); await breathe(); this.mat.ads = S.screenMaterial(S.adAtlas(this.lite), surface.uTime); await breathe(); this.mat.wash = new THREE.MeshBasicMaterial({ vertexColors: true, map: T.uplight(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); this.mat.wash.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n#ifdef USE_FOG\n gl_FragColor.rgb-=fogColor*fogFactor;\n#endif'); }; /* haze only dims this light, it must not add its own colour to it */ this.mat.tube = new THREE.MeshBasicMaterial({ vertexColors: true }); this.mat.tick = new THREE.MeshBasicMaterial({ map: S.ticker() }); this.mat.marq = new THREE.MeshBasicMaterial({ map: S.marquees() }); this.mat.names = new THREE.MeshStandardMaterial({ map: T.streetNames(STREETS), roughness: .5 }); this.neon.push(this.mat.signs);
     for (const [k, c] of [['nsR', '#ff2a1a'], ['nsG', '#22ff88'], ['ewR', '#ff2a1a'], ['ewG', '#22ff88']]) { this.mat[k] = new THREE.MeshBasicMaterial(); this.mat[k].userData.c = new THREE.Color(c); }
-    this.B.roof.calmTops(); for (const k in this.B) { const m = this.B[k].mesh(this.mat[k], { cast: !['pave', 'mark', 'names', 'signs', 'ads', 'tube', 'tick', 'marq', 'nsR', 'nsG', 'ewR', 'ewG'].includes(k) }); this.scene.add(...(this.B[k].i.length > 24000 ? split(m, this.bare ? 60 : PITCH * 2) : [m])); await breathe(); }
+    this.B.roof.calmTops(); for (const k in this.B) { const m = this.B[k].mesh(this.mat[k], { cast: !['pave', 'mark', 'names', 'signs', 'wash', 'ads', 'tube', 'tick', 'marq', 'nsR', 'nsG', 'ewR', 'ewG'].includes(k) }); this.scene.add(...(this.B[k].i.length > 24000 ? split(m, this.bare ? 60 : PITCH * 2) : [m])); await breathe(); }
     this.glowTex = T.glow();
     const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(this.beacons.flat(), 3));
     this.beaconMat = new THREE.PointsMaterial({ size: 5, map: this.glowTex, color: '#ff3020', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); this.scene.add(new THREE.Points(bg, this.beaconMat));
@@ -539,13 +560,13 @@ export class World {
     this.instanced(tree.mesh(bark).geometry, bark, this.trees, put); const crown = this.crown = this.instanced(N.leafyCrown(), leaves, this.trees, put), c = new THREE.Color(); this.trees.forEach((t, i) => crown.setColorAt(i, c.setHSL(.2 + r() * .1, .28, .62 + r() * .14).multiplyScalar(1.35)));
     const pm = weatherproof(std(), { sway: 1 }); this.instanced(palm.mesh(pm).geometry, pm, this.palms, put);
     for (const t of this.trees) if (!t.y || t.wild || t.street) this.col.round(t.x, t.z, .3 * Math.max(1, t.s), (t.y || 0) + 6); for (const t of this.palms) this.col.round(t.x, t.z, .32, (t.y || 0) + 6);
-    const flat = N.growMap(groundHeight, (x, z) => Math.abs(x + 322) < 5 && Math.abs(z + 40) < 9 || (z < -256 || Math.abs(x) > 296) && landStreet(x, z, 1.6) || hilly(x, z) && (inHarbor(x, z) && z > -372 || LOTS.some(l => l(x, z)))); this.meadow = new N.Meadow(this.scene, flat, surface);
+    const flat = N.growMap(groundHeight, (x, z) => z > -264.6 && z < -240 || x > -345 && x < -296 && z > -244 || (z < -256 || Math.abs(x) > 296) && landStreet(x, z, 1.6) || hilly(x, z) && (inHarbor(x, z) && z > -372 || LOTS.some(l => l(x, z)))); this.meadow = new N.Meadow(this.scene, flat, surface);
   }
 
   // Pools of light lie on the ground itself: each is cut where the height changes, so none of it hangs in the air
   // and crosses tyres and ankles. They are drawn before the shade under cars, which then stays dark.
   lightOnGround(list, mat) {
-    const pos = [], uv = [], col = [], idx = [], c = new THREE.Color(), xs = [EDGE.w, EDGE.e, -9, 9, 46], zs = [258, 285, 326, 378, 392]; for (let i = 0; i <= COLS; i++) xs.push(X0 + i * PITCH - HALF, X0 + i * PITCH + HALF); for (let j = 0; j <= ROWS; j++) zs.push(Z0 + j * PITCH - HALF, Z0 + j * PITCH + HALF);
+    const pos = [], uv = [], col = [], idx = [], c = new THREE.Color(), xs = [EDGE.w, EDGE.e, -9, 9, 46, -300, 300], zs = [258, 285, 326, 378, 392, -264, 264]; for (let i = 0; i <= COLS; i++) xs.push(X0 + i * PITCH - HALF, X0 + i * PITCH + HALF); for (let j = 0; j <= ROWS; j++) zs.push(Z0 + j * PITCH - HALF, Z0 + j * PITCH + HALF);
     const cut = (o, h, at) => [o - h, ...at.filter(v => v > o - h + .01 && v < o + h - .01).sort((a, b) => a - b), o + h], span = [];
     for (const q of list) {
       if (hilly(q.x, q.z)) { span.push(this.drape(q, pos, uv, col, idx, c.set(q.c || '#fff'))); continue; } const X = cut(q.x, q.s / 2, xs), Z = cut(q.z, q.s / 2, zs), from = pos.length / 3; c.set(q.c || '#fff');
@@ -604,7 +625,7 @@ export class World {
       const m = this.instanced(g[t].mesh(this.mat.roof).geometry, this.mat.roof, list, (o, e) => { o.rotation.y = e.a || 0; });
       list.forEach((p, i) => this.knock.push({ mesh: m, i, x: p.x, y: groundHeight(p.x, p.z), z: p.z, rot: p.a || 0, rad: { crate: .7, bench: .8, cafe: .7, cafeb: .7, cart: .9, vending: .5, lounger: .7 }[t] || .35, kind: t, slow: t === 'hydrant' ? .9 : .97 }));
     }
-    this.knockMap = new Map(); for (const k of this.knock) { const q = `${k.x >> 3},${k.z >> 3}`; (this.knockMap.get(q) || this.knockMap.set(q, []).get(q)).push(k); }
+    this.signposts(); this.knockMap = new Map(); for (const k of this.knock) { const q = `${k.x >> 3},${k.z >> 3}`; (this.knockMap.get(q) || this.knockMap.set(q, []).get(q)).push(k); }
     this.flying = [];
   }
 
@@ -628,8 +649,8 @@ export class World {
     const speed = Math.hypot(vx, vz); if (speed < 1.5 || y > 1.6 && y - groundHeight(x, z) > 1.6) return null; let hit = null;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const k of this.knockMap.get(`${(x >> 3) + a},${(z >> 3) + b}`) || []) {
       if (k.gone || Math.hypot(k.x - x, k.z - z) > rad + k.rad) continue;
-      k.gone = true; hit = k; const f = k.kind === 'lamp' ? .28 : .9 + Math.random() * .3;
-      Object.assign(k, { vx: vx * f, vz: vz * f, vy: k.kind === 'lamp' ? 1 : 2 + speed * .16, px: k.x, py: k.y, pz: k.z, ax: vz / speed, az: -vx / speed, ang: 0, w: k.kind === 'lamp' ? 2.4 : 5 + speed * .3, life: 14 });
+      k.gone = true; hit = k; const tall = k.kind === 'lamp' || k.parts, f = k.kind === 'lamp' ? .28 : tall ? .5 + Math.random() * .15 : .9 + Math.random() * .3;
+      Object.assign(k, { vx: vx * f, vz: vz * f, vy: k.kind === 'lamp' ? 1 : tall ? 1.4 + speed * .05 : 2 + speed * .16, px: k.x, py: k.y, pz: k.z, ax: vz / speed, az: -vx / speed, ang: 0, w: k.kind === 'lamp' ? 2.4 : tall ? 3.4 + speed * .12 : 5 + speed * .3, life: 14 });
       this.flying.push(k);
       if (k.kind === 'lamp') { this.lampPos.setY(k.li, -50); this.lampPos.needsUpdate = true; this.pools.out(k.li); this.cones.setMatrixAt(k.li, new THREE.Matrix4().makeScale(0, 0, 0)); this.cones.instanceMatrix.needsUpdate = true; }
     }
@@ -639,10 +660,10 @@ export class World {
   update(dt, sky, time) {
     const o = this._o ||= new THREE.Object3D(), q = this._q ||= new THREE.Quaternion(), ax = this._a ||= new THREE.Vector3();
     for (const k of this.flying) {
-      k.life -= dt; k.vy -= 18 * dt; k.px += k.vx * dt; k.pz += k.vz * dt; k.py += k.vy * dt; const g = groundHeight(k.px, k.pz) + (k.kind === 'lamp' ? .1 : .25);
-      if (k.kind === 'lamp') k.ang = Math.min(k.ang + k.w * dt, 1.5); else k.ang += k.w * dt;
+      k.life -= dt; k.vy -= 18 * dt; k.px += k.vx * dt; k.pz += k.vz * dt; k.py += k.vy * dt; const g = groundHeight(k.px, k.pz) + (k.kind === 'lamp' || k.parts ? .1 : .25);
+      if (k.kind === 'lamp' || k.parts) k.ang = Math.min(k.ang + k.w * dt, 1.5); else k.ang += k.w * dt;
       if (k.py < g) { k.py = g; k.vy = Math.abs(k.vy) > 2 ? -k.vy * .35 : 0; const f = Math.exp(-dt * 5); k.vx *= f; k.vz *= f; k.w *= f; }
-      o.position.set(k.px, k.py, k.pz); o.quaternion.setFromAxisAngle(ax.set(k.ax, 0, k.az), k.ang).multiply(q.setFromAxisAngle(ax.set(0, 1, 0), k.rot)); o.scale.setScalar(Math.min(1, k.life)); o.updateMatrix(); k.mesh.setMatrixAt(k.i, o.matrix); k.mesh.instanceMatrix.needsUpdate = true;
+      o.position.set(k.px, k.py, k.pz); o.quaternion.setFromAxisAngle(ax.set(k.ax, 0, k.az), k.ang).multiply(q.setFromAxisAngle(ax.set(0, 1, 0), k.rot)); o.scale.setScalar(Math.min(1, k.life)); o.updateMatrix(); if (k.parts) for (const q of k.parts) { const m = (q.o ? q.o.matrix : this._m ||= new THREE.Matrix4()).multiplyMatrices(o.matrix, q.m); if (q.o) q.o.matrixWorldNeedsUpdate = true; else { q.mesh.setMatrixAt(q.i, m); q.mesh.instanceMatrix.needsUpdate = true; } } else { k.mesh.setMatrixAt(k.i, o.matrix); k.mesh.instanceMatrix.needsUpdate = true; }
     }
     if (this.flying.length) this.flying = this.flying.filter(k => k.life > .05);
 
@@ -651,7 +672,7 @@ export class World {
     for (const m of this.neon) m.color.setScalar(.85 + L * .8); this.mat.ads.color.setScalar(.92 + L * .4); this.mat.tube.color.setScalar(.55 + L * 2.1); this.mat.tick.color.setScalar(1 + L); this.mat.marq.color.setScalar(.8 + L * .55); this.mat.tick.map.offset.x = time * .022 % 1;
     this.spillMat.opacity = L * (.2 + wet * .14); this.spill.visible = L > .03; this.beamMat.opacity = sky.night * .07 * (1 - sky.now.cloud * .3); this.beams.forEach((b, i) => { b.visible = sky.night > .4; b.rotation.set(.38 + Math.sin(time * .17 + i * 2) * .2, time * (i ? -.13 : .16) + i * 2, 0); });
     if (this.beam) { this.beam.visible = L > .2; this.beam.rotation.y = time * .55; this.beamMat2.opacity = L * .1; } for (const m of this.dusk) m.emissiveIntensity = L * .7; for (const m of this.hillMat) m.emissiveIntensity = sky.night * .85;
-    this.lampMat.opacity = L; this.lampMat.visible = L > .03; this.poolMat.opacity = L * (.17 - wet * .06); this.pools.visible = L > .03; this.coneMat.uniforms.uK.value = L * (this.haze ?? 1) * (.07 + .2 * Math.min(1, sky.now.fog / .006)); this.cones.visible = L > .03 && this.haze !== 0;
+    this.mat.wash.opacity = L * .8; this.mat.wash.visible = L > .03; this.lampMat.opacity = L; this.lampMat.visible = L > .03; this.poolMat.opacity = L * (.17 - wet * .06); this.pools.visible = L > .03; this.coneMat.uniforms.uK.value = L * (this.haze ?? 1) * (.07 + .2 * Math.min(1, sky.now.fog / .006)); this.cones.visible = L > .03 && this.haze !== 0;
     this.beaconMat.opacity = (.25 + .75 * L) * (Math.sin(time * 2.4) > .2 ? 1 : .08);
     this.bulbMat.opacity = .15 + L; this.wheel.rotation.z = time * .09; for (const c of this.cabins) c.rotation.z = -this.wheel.rotation.z;
     this.sails.rotation.z = -time * (.25 + sky.now.wind * .5); this.waterN.offset.set(time * .012, time * .018);
@@ -660,4 +681,4 @@ export class World {
     const set = (m, on) => this.mat[m].color.copy(this.mat[m].userData.c).multiplyScalar(on ? 1.5 + L * 1.6 : .1); set('nsG', ns); set('nsR', !ns); set('ewG', ew); set('ewR', !ew);
   }
 }
-Object.assign(World.prototype, City, Streets, Lots, Gardens, Harbor, Estates, Plaza, Airport, { Builder });
+Object.assign(World.prototype, City, Rim, Streets, Lots, Gardens, Harbor, Estates, Plaza, Airport, { Builder });

@@ -22,6 +22,7 @@ import { Wings } from './wings.js';
 import { Fall } from './chute.js';
 import { Raptors } from './raptors.js';
 import { Afloat } from './afloat.js';
+import { onFootOnly } from './airport.js';
 import { Airfield } from './airfield.js';
 import { inField } from './land.js';
 import { Talk } from './talk.js';
@@ -48,7 +49,7 @@ const COINS = [
   { x: 321, z: -231 }, // underneath the crab
   { garage: '/home/admin', reach: 2.5 }, // on top of the car in a closed garage. Not to be had through the wall
 ]; // New ones go at the end: a saved game remembers them by number. Without a height they float over the ground
-const GOLD = 5; // how many there used to be. Whoever found them all back then keeps the golden car
+const GOLD = 5; // how many there used to be. Whoever found them all back then keeps the golden paint, until all ten bring the Bugmobile
 const RACE_START = { x: 180, z: 245.8, dx: 0, dz: 1, axis: 'x', road: 252 };
 const RACE = [[6, 7], [4, 7], [2, 7], [1, 7], [1, 5], [1, 3], [3, 3], [4, 3], [4, 1], [6, 1], [7, 1], [7, 3], [7, 4], [6, 4], [6, 6], [6, 7]].map(([i, j]) => ({ x: nodeX(i), z: nodeZ(j) }));
 
@@ -59,6 +60,7 @@ export class Game {
     this.on = on; this.touchy = touch; this.calm = calm; this.save = save; this.started = false; this.paused = false; this.time = 0; this.keys = new Set(); this.touch = { x: 0, y: 0 };
     this.stops = [...projects.map((p, i) => ({ ...p, kind: 'project', spot: PROJECT_SPOTS[i] })), ...places.map((p, i) => ({ ...p, kind: 'place', spot: PLACE_SPOTS[i] }))].filter(s => s.spot);
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: gfx.smooth, powerPreference: 'high-performance' });
+    { const gl = r.getContext(), x = gl.getExtension('EXT_polygon_offset_clamp'); if (x) gl.polygonOffset = (f, u) => x.polygonOffsetClampEXT(f, u, Math.sign(f) * 1e-5); } // paint on a road is pulled a little towards you. Seen from the side that pull would grow until it shows through walls, so it gets a limit
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 1, .3, 3000);
     this.sky = new Sky(this.scene, r, { calm, lite }); this.sky.slow = true; await breathe(); for (const t in TYPES) for (const lo of [0, 1, 2]) { model(t, lo); await breathe(); }
@@ -66,11 +68,12 @@ export class Game {
     initBeams(glow([[0, .9], [.5, .35], [1, 0]]), shade());
     this.traffic = new Traffic(this.scene, lite ? 40 : 110); await breathe(); this.crowd = new Crowd(this.scene, lite ? 30 : 84, BEACH.people + 230); this.walker = new Walker(this.scene); this.makeParked(); this.fleet = new Fleet(this.scene); this.fleet.batch('coupe', 0, true); /* so the damage shaders are ready before the first crash */
 
-    this.car = new Vehicle(this.scene, 'coupe', 2.6, 222, Math.PI, '#e8a51c'); this.car.mode = 'player';
+    this.car = new Vehicle(this.scene, new Set(save.coins).size >= COINS.length ? 'bugmobile' : 'coupe', 2.6, 222, Math.PI, new Set(save.coins).size >= COINS.length ? undefined : '#e8a51c'); this.car.mode = 'player';
     this.home = this.car; this.helm = new Helm(this); this.wings = new Wings(this); this.fall = new Fall(this); this.raptors = new Raptors(this); this.afloat = this.crowd.afloat = new Afloat(this); this.airfield = this.crowd.airfield = new Airfield(this); this.police = new Police(this, touch); this.talk = new Talk(this, document.getElementById('talk')); this.talk.on = () => canvas.focus(); this.crowd.onScare = () => this.police.minor(); this.traffic.seen = this.crowd.seen = (x, z, far) => this.inView(x, z, far); this.street = new Street(this); this.things = new Things(this); for (const c of this.world.camps) for (const s of c.spots) if (s.lounger) s.thing = this.things.list.find(t => t.kind === 'lounger' && Math.hypot(t.x - s.x, t.z - s.z) < .3); this.beach = this.crowd.beach = new Beach(this, lite); this.corner = this.crowd.corner = new Corner(this, lite); this.played = 0; this.vehicles = [this.car, ...this.parked, ...this.traffic.cars, ...this.police.units];
     await breathe(); this.p = { car: this.car, x: 2.6, y: 0, z: 222, h: Math.PI }; this.look = { yaw: 0, pitch: 0, idle: 9 }; this.camMode = 0; this.shake = 0; this.kick = new V3(); this.lean = new V3(); this.cracks = new Cracks(calm); this.blend = 0;
     this.camPos = new V3(); this.camAt = new V3(); this.makeLights(); this.makeMarkers(); this.makeFx();
-    this.found = new Set(save.found); this.coins = new Set(save.coins); this.best = save.best || 0; this.markers.forEach(m => this.paintMarker(m)); this.coinMeshes.forEach((m, i) => m.visible = !this.coins.has(i)); this.gold = save.gold ?? this.coins.size >= GOLD; if (this.gold || this.coins.size === COINS.length) this.reward(false);
+    this.found = new Set(save.found); this.coins = new Set(save.coins); this.best = save.best || 0; this.markers.forEach(m => this.paintMarker(m)); this.coinMeshes.forEach((m, i) => m.visible = !this.coins.has(i)); this.gold = save.gold ?? this.coins.size >= GOLD; if (this.gold && this.home.type === 'coupe') { this.home.boost = 1.18; this.home.color.set('#ffcf40').multiplyScalar(1.25); }
+    this.supers = this.world.garages.filter(d => d.rare).map(d => ({ type: d.car, name: TYPES[d.car].name, color: d.color, x: d.x, z: d.z, home: d.home })); this.driven = new Set((save.driven || []).filter(t => this.supers.some(s => s.type === t))); // the four super cars, and which of them you have driven
     this.tips = new Tips(this, document.getElementById('tip'), save.tips); this.bindInput(canvas);
     addEventListener('resize', () => this.resize()); if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(canvas); /* also turning a phone, and toolbars that come and go */ document.addEventListener('visibilitychange', () => { this.redraw = 2; this.pace.rest(1); if (document.hidden) this.remember(); }); addEventListener('pagehide', () => this.remember()); this.resize(); this.last = performance.now();
   }
@@ -128,7 +131,7 @@ export class Game {
         if (mine || a === me || b === me) { this.jolt(mine, x, y, z); this.police.crash(mine, a === me ? b : a, a === me ? kb : ka, a === me ? va : vb, a === me ? vb : va); }
       },
       land: (v, k, air) => { if (v !== this.p.car) return; const h = clamp((k - 4) / 22, 0, 1); v.harm(h * .8); this.jolt(h * .7, v.x, v.y, v.z, false); this.sound.crash(h * .5); if (air > .7) this.on.toast(`Stunt jump: ${air.toFixed(1)} s of air`); },
-      knock: (k, sp, v) => { const h = clamp(sp / 110, .04, .4); v?.dent(k.x, k.z, h * .6); v?.harm(h * .6); const far = Math.hypot(k.x - this.p.x, k.z - this.p.z); this.sound.crash(h, 1 / (1 + (far / 22) ** 2)); if (v === this.p.car) { this.jolt(h, k.x, .7, k.z, false); this.police.minor(); } if (k.kind === 'hydrant') this.geyser = { x: k.x, z: k.z, t: 7 }; },
+      knock: (k, sp, v) => { const h = clamp(sp / 110, .04, .4) * (k.parts ? .55 : 1); /* a sign on a thin post costs less than a hydrant */ v?.dent(k.x, k.z, h * .6); v?.harm(h * .6); const far = Math.hypot(k.x - this.p.x, k.z - this.p.z); this.sound.crash(h, 1 / (1 + (far / 22) ** 2)); if (k.parts && far < 40) { this.sound.burst(.16, 3400, .1, 'bandpass'); setTimeout(() => this.sound.burst(.07, 2300, .16, 'bandpass'), 260); } /* thin metal, and again when it lands */ if (v === this.p.car) { this.jolt(h, k.x, .7, k.z, false); this.police.minor(); } if (k.kind === 'hydrant') this.geyser = { x: k.x, z: k.z, t: 7 }; },
     };
   }
   // The player felt that: shake the camera, throw it towards the blow and, briefly, crack the edge of the screen, all by how hard it was
@@ -160,7 +163,7 @@ export class Game {
       if (v.mode === 'off' || v.mode === 'parked' || v.air || !v.root.visible || Math.abs(v.x - this.camPos.x) > 45 || Math.abs(v.z - this.camPos.z) > 45) continue; const sp = v.mode === 'lane' ? v.v : v.speed; if (!(sp > 6)) continue;
       const s = Math.sin(v.h), k = Math.cos(v.h); for (let n = dt * Math.min(sp, 30) * (v === this.p.car ? 14 : 6) * rate; n > Math.random(); n--) { const o = v.t.bike ? 0 : (v.t.W / 2 - .15) * (Math.random() < .5 ? -1 : 1), b = v.t.wb[0] - .3; this.puff(v.x + s * b + k * o, v.y + .15, v.z + k * b - s * o, 8); const d = this.pd[this.pi]; d.vx += s * sp * .35; d.vz += k * sp * .35; d.vy += sp * .03; }
     }
-    const c = this.p.car; if (c?.burning) { const s = Math.sin(c.h), k = Math.cos(c.h), r = -c.t.L / 2 - .12; for (const o of [-.5, .5]) for (let i = 0; i < 2; i++) { this.puff(c.x + s * r + k * o, c.y + .3, c.z + k * r - s * o, 4); const d = this.pd[this.pi]; this.pp[this.pi * 3] = c.x + s * r + k * o; this.pp[this.pi * 3 + 2] = c.z + k * r - s * o; d.vx += c.vx - s * 5; d.vz += c.vz - k * 5; } }
+    const c = this.p.car; if (c?.burning) { const s = Math.sin(c.h), k = Math.cos(c.h), r = -c.t.L / 2 - .12, [high, wide] = c.t.jet || [.3, .5]; /* two pipes, or one jet */ for (const o of [-wide, wide]) for (let i = 0; i < (c.t.jet ? 3 : 2); i++) { this.puff(c.x + s * r + k * o, c.y + high, c.z + k * r - s * o, 4); const d = this.pd[this.pi]; this.pp[this.pi * 3] = c.x + s * r + k * o; this.pp[this.pi * 3 + 2] = c.z + k * r - s * o; d.vx += c.vx - s * 5; d.vz += c.vz - k * 5; } }
     const skid = c && !c.air && c.slip > 3.2 && c.speed > 4 && this.sky.snow < .5, s = c && Math.sin(c.h), k = c && Math.cos(c.h);
     for (const w of [0, 1]) {
       if (!skid) { this.ktrail[w] = null; continue; } const o = (w ? 1 : -1) * (c.t.W / 2 - .15), x = c.x - s * 1.35 + k * o, z = c.z - k * 1.35 - s * o, y = c.y + .045, l = this.ktrail[w];
@@ -200,15 +203,15 @@ export class Game {
   // Back to where you were, in what you were driving, with your own car where you left it. The city may have changed since: if something stands there now, you start next to it.
   resume(s) {
     const { x, z, h } = s, p = this.p, H = this.home, w = this.walker; if (!this.safe(x, z) || !Number.isFinite(h)) return; this.world.grow(x, z, 200); let c = s.ride === 'own' ? H : null;
-    if (s.ride && !c && Object.hasOwn(TYPES, s.ride) && s.ride !== 'police') { c = new Vehicle(this.scene, s.ride, x, z, h, /^#[0-9a-f]{6}$/i.test(s.paint) ? s.paint : undefined); c.empty = true; this.vehicles.push(c); }
+    if (s.ride && !c && Object.hasOwn(TYPES, s.ride) && s.ride !== 'police') { c = new Vehicle(this.scene, s.ride, x, z, h, /^#[0-9a-f]{6}$/i.test(s.paint) ? s.paint : undefined); c.empty = true; this.vehicles.push(c); const own = this.lot.all.find(q => q.own?.rare && q.type === s.ride); if (own) { if (own.v) { own.v.root.visible = false; this.vehicles = this.vehicles.filter(v => v !== own.v); } own.v = c; c.spot = own; } /* the one from its garage: there is no second */ }
     if (c !== H) { H.mode = 'parked'; const q = s.home; if (Array.isArray(q) && this.safe(q[0], q[1]) && Number.isFinite(q[2]) && !this.world.col.blocked(q[0], groundHeight(q[0], q[1]) + .5, q[1], .8)) { this.makeRoom(q[0], q[1], H); Object.assign(H, { x: q[0], z: q[1], h: q[2], y: groundHeight(q[0], q[1]) }); } H.sync(1); p.car = c; w.root.visible = !c; }
     if (c) { c.mode = 'player'; this.told = c.state; this.makeRoom(x, z, c); } this.placeAt(x, z, h); if (!c) { this.look.yaw = h; this.look.pitch = .1; } else c.sync(1); for (const m of this.markers) if (Math.hypot(m.x - x, m.z - z) < 6) m.dismissed = true; // you have just read that one
     const y = groundHeight(x, z), shut = c ? c.circles.some(o => this.world.col.blocked(x + Math.sin(h) * o, y + .3, z + Math.cos(h) * o, c.rad * .7)) : this.world.col.blocked(x, y + .3, z, .2); if (!shut) this.on.toast('Resumed from your last commit'); else if (c) this.recover('Resumed close to your last commit'); else this.ashore('Resumed close to your last commit');
   }
   // Take away whatever is parked or driving where one of your cars has to stand
   makeRoom(x, z, mine) {
-    for (const s of this.lot.all) if (!s.v && Math.hypot(s.x - x, s.z - z) < 6) s.gone = true;
-    for (const v of this.vehicles) if (v !== mine && v !== this.home && v !== this.p.car && v.mode !== 'off' && Math.hypot(v.x - x, v.z - z) < 7) { if (this.traffic.cars.includes(v)) this.traffic.place(v, { x, z }); else if (v.spot) v.spot.gone = v.dead = true, v.root.visible = false; } this.vehicles = this.vehicles.filter(v => !v.dead || v === this.home);
+    for (const s of this.lot.all) if (!s.v && !s.own && Math.hypot(s.x - x, s.z - z) < 6) s.gone = true;
+    for (const v of this.vehicles) if (v !== mine && v !== this.home && v !== this.p.car && v.mode !== 'off' && Math.hypot(v.x - x, v.z - z) < 7) { if (this.traffic.cars.includes(v)) this.traffic.place(v, { x, z }); else if (v.spot && !(v.spot.own && v.mode === 'parked' && Math.hypot(v.x - v.spot.x, v.z - v.spot.z) < .05)) { if (v.spot.own) v.spot.v = null; else v.spot.gone = true; v.dead = true; v.root.visible = false; } } this.vehicles = this.vehicles.filter(v => !v.dead || v === this.home);
   }
   setPaused(p) { this.paused = p; this.redraw = 2; this.keys.clear(); Object.assign(this.touch, { x: 0, y: 0, gas: 0, brake: 0, hand: 0, boost: 0 }); this.sound.horn(false); }
 
@@ -218,6 +221,12 @@ export class Game {
   leave() {
     const p = this.p, c = p.car; c.vx *= .3; c.vz *= .3; Object.assign(c.input, { gas: 0, brake: 0, steer: 0, hand: false, boost: false }); c.mode = 'loose'; /* it rolls to a stop by itself */ c.idle = 0; this.sound.horn(false);
       const w = this.walker, s = Math.sin(c.h), k = Math.cos(c.h); for (const q of [1, -1]) { const o = (c.t.W / 2 + .75) * q; w.x = c.x + k * o; w.z = c.z - s * o; if (!this.world.col.blocked(w.x, groundHeight(w.x, w.z) + 1, w.z, .3)) break; } w.h = c.h; w.y = groundHeight(w.x, w.z); w.v = 0; w.vy = 0; w.root.visible = true; this.look.yaw = wrap(c.h + this.look.yaw); this.look.pitch = .1; p.car = null; this.sound.seat(null); if (this.race) this.endRace('Race abandoned');
+  }
+  // The airport terminal is for people on foot: whatever you ride stops at the door, and you get off. If it is inside already, it is brought round to the road
+  doorman(c) {
+    if (!onFootOnly(c)) { const f = this.free ||= {}; f.c = c; f.x = c.x; f.z = c.z; f.h = c.h; return; } if (this.locked || this.sinking) return; const f = this.free, w = this.walker, near = f?.c === c && Math.hypot(f.x - c.x, f.z - c.z) < 8, was = { x: c.x, z: c.z, h: c.h };
+    const q = near ? f : { x: 384.6, z: clamp(c.z, -28, 100), h: Math.PI }; if (!near) this.makeRoom(q.x, q.z, c); Object.assign(c, { x: q.x, z: q.z, h: q.h, y: groundHeight(q.x, q.z), vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, air: false, climb: 0 }); c.sync(1); this.leave(); if (!near) { Object.assign(w, was, { y: groundHeight(was.x, was.z) }); this.snap = true; }
+    this.sound.burst(.12, 700, .16); this.on.toast(`Protected branch: the terminal is on foot only. ${c.name} is parked outside`);
   }
   // Sit on something, or lean in to a telescope. rise() ends either.
   sit(s) { this.walker.sit(s); s.thing.busy[s.i] = true; this.sound.burst(.05, 500, .12); this.keys.clear(); }
@@ -229,7 +238,7 @@ export class Game {
     if (this.locked || this.talk.active || this.rise()) return; const p = this.p; if (p.boat) return this.helm.step(); if (p.plane) return this.wings.step(); if (this.fall.on) return this.fall.pull(); if (p.car) { if (p.car.speed > 7) return this.on.toast('Slow down to get out'); this.leave(); }
     else {
       const w = this.walker, reach = this.vehicles.map(v => [v.mode === 'off' ? 1e9 : v.reach(w.x, w.z), v]).sort((a, b) => a[0] - b[0]), n = reach.find(q => q[1].type !== 'police'), b = this.helm.near(w.x, w.z), f = this.wings.near(w.x, w.y, w.z); if (b && b.d < n[0]) return this.helm.board(b.b); if (f && f.d < n[0]) return this.wings.board(f.p); if (n[0] > 2.8) return this.on.toast(reach[0][0] <= 2.8 ? 'Permission denied: police cars are read only' : 'Nothing to drive close enough'); if (n[1].state === 'dead') return this.on.toast('This one has crashed for good');
-      const c = p.car = n[1]; this.told = c.state; this.police.theft(c); if (c.mode === 'lane' || c.mode === 'loose') this.traffic.release(c); c.mode = 'player'; c.empty = true; c.steer = c.hands = 0; w.root.visible = false; this.look.yaw = this.look.pitch = 0; this.look.idle = 9; this.sound.seat(c); this.on.car(c.name);
+      const c = p.car = n[1]; this.told = c.state; this.police.theft(c); if (c.mode === 'lane' || c.mode === 'loose') this.traffic.release(c); c.mode = 'player'; c.empty = true; c.steer = c.hands = 0; w.root.visible = false; this.look.yaw = this.look.pitch = 0; this.look.idle = 9; this.sound.seat(c); this.on.car(c.name); this.drove(c);
     }
   }
   recover(msg) {
@@ -253,7 +262,7 @@ export class Game {
     if (!inCity(x, z)) { best = null; const q = [0, 0, 0, 0, 0], far = e => Math.hypot(e.mx - x, e.mz - z) - e.L / 2, ok = NET.edges.filter(e => !e.crooked && !e.bridge && e.L > 40), one = ok.reduce((a, e) => far(e) < far(a) ? e : a); /* far from any street: the nearest one */ for (const e of ok) if (far(e) < 160 || e === one) for (let s = 16; s < e.L - 16; s += 6) for (const way of [1, -1]) { along2(e, way, s, q); const [X, Z, , dx, dz] = q, a = e.w + (e.walk || 1.5) * .7, b = e.w - H.t.W / 2 - .25, wx = X - dz * a, wz = Z + dx * a, d = Math.abs(Math.hypot(wx - x, wz - z) - (called ? 7 : 22)); if (best && d >= best.d || this.world.col.blocked(wx, groundHeight(wx, wz) + 1, wz, .6)) continue; best = { d, wx, wz, cx: X - dz * b, cz: Z + dx * b, h: Math.atan2(dx, dz) }; } }
     if (called && inField(x, z) && x > 397 && this.p.y < 3) for (let i = 0; i < 24; i++) { const a = this.walker.h + i * 2.4, r = 5 + i * .3, h = this.walker.h, cx = x + Math.sin(a) * r, cz = z + Math.cos(a) * r; if (!inField(cx, cz) || H.circles.some(o => this.world.col.blocked(cx + Math.sin(h) * o, 1, cz + Math.cos(h) * o, H.rad + .2))) continue; best = { wx: x, wz: z, cx, cz, h }; break; } // on the airfield there is room anywhere
     const { wx, wz, cx, cz, h } = best; H.repair(); this.makeRoom(cx, cz, H);
-    Object.assign(H, { mode: 'parked', x: cx, z: cz, h, y: groundHeight(cx, cz), vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, air: false, pitch: 0, roll: 0, nitro: 1 }); H.sync(1); this.cracks.clear(); const to = Math.atan2(cx - wx, cz - wz); if (called && Math.hypot(cx - x, cz - z) < 45) this.on.fade(); else { this.placeAt(wx, wz, to); this.look.yaw = to; this.look.pitch = .1; } this.on.toast('Your Hotfix GT has been rolled back and is waiting');
+    Object.assign(H, { mode: 'parked', x: cx, z: cz, h, y: groundHeight(cx, cz), vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, air: false, pitch: 0, roll: 0, nitro: 1 }); H.sync(1); this.cracks.clear(); const to = Math.atan2(cx - wx, cz - wz); if (called && Math.hypot(cx - x, cz - z) < 45) this.on.fade(); else { this.placeAt(wx, wz, to); this.look.yaw = to; this.look.pitch = .1; } this.on.toast(`Your ${H.name} has been rolled back and is waiting`);
   }
   placeAt(x, z, h, msg) {
     if (this.p.boat) this.helm.recall(); if (this.p.plane) this.wings.recall(); if (this.fall.on) this.fall.stop(); this.on.fade(); this.rise(); if (this.p.car) Object.assign(this.p.car, { x, z, h, y: groundHeight(x, z), vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, air: false, climb: 0, pitch: 0 }); else Object.assign(this.walker, { x, z, h, y: groundHeight(x, z), vy: 0, v: 0 });
@@ -280,11 +289,23 @@ export class Game {
     m.dismissed = true; const first = !this.found.has(m.stop.slug); this.found.add(m.stop.slug); this.paintMarker(m); if (first) { this.sound.chime(); this.persist(); } this.on.stop(m.stop.slug, first, this.progress());
   }
   progress() { const all = this.stops.filter(s => s.kind === 'project'); return { found: all.filter(s => this.found.has(s.slug)).length, total: all.length, coins: this.coins.size, of: COINS.length, best: this.best }; }
-  persist() { this.on.save({ found: [...this.found], coins: [...this.coins], gold: !!this.gold, best: this.best, tips: [...this.tips.seen], wins: this.save.wins || 0, react: this.save.react || 0, look: this.gfx.manual ? this.gfx.pick || this.save.look : undefined }); }
+  persist() { this.on.save({ found: [...this.found], coins: [...this.coins], driven: [...this.driven], gold: !!this.gold, best: this.best, tips: [...this.tips.seen], wins: this.save.wins || 0, react: this.save.react || 0, look: this.gfx.manual ? this.gfx.pick || this.save.look : undefined }); }
   startRace() { if (!this.p.car) return this.on.toast('You need wheels for this one'); this.race = { n: 0, t: 0, gates: RACE }; this.gate.g.visible = true; this.sound.chime(); this.on.toast('Hotfix Run: hit every gate'); this.setGate(); }
   setGate() { const g = this.race.gates[this.race.n]; this.gate.g.position.set(g.x, 0, g.z); }
   endRace(msg) { const R = this.race; this.race = null; if (R?.rival) this.street.leave(R.rival); this.gate.g.visible = false; this.on.toast(msg); }
-  reward(loud) { this.gold = true; this.home.boost = 1.18; this.home.color.set('#ffcf40').multiplyScalar(1.25); if (loud) this.on.banner('All ten coins', 'Your Hotfix GT is now gold, and faster'); }
+  // The tenth coin: whatever you are driving turns into the Bugmobile on the spot, in the middle of a jump if need be. On foot, in a boat or in the air it is your own car that changes. From then on it is yours
+  upgrade() {
+    const p = this.p, c = p.car, old = c || this.home, H = this.home, v = new Vehicle(this.scene, 'bugmobile', old.x, old.z, old.h); if (H.type === 'bugmobile') return; for (const k of ['y', 'vx', 'vz', 'vy', 'yaw', 'steer', 'air', 'airTime', 'climb', 'pitch', 'bounce']) if (old[k] !== undefined) v[k] = old[k]; v.empty = v.taken = true; v.mode = c ? 'player' : 'parked';
+    if (this.traffic.cars.includes(old)) this.traffic.park(old); else { this.scene.remove(old.root); old.root.visible = false; old.dead = true; if (old.spot) { if (old.spot.own) old.spot.v = null; else old.spot.gone = true; } this.vehicles = this.vehicles.filter(q => q !== old); }
+    if (H !== old) H.taken = true; /* your old car stays where you left it, and is still yours */ this.home = v; this.vehicles.push(v); v.sync(1); if (c) { p.car = v; this.told = v.state; this.cracks.clear(); this.sound.seat(v); }
+    this.shake = Math.max(this.shake, c ? .5 : 0); this.sound.burst(.45, 160, .9); this.sound.burst(.2, 2600, .5, 'bandpass'); for (let i = 0; i < 34; i++) { const a = i / 34 * 6.283; this.puff(v.x + Math.sin(a) * 1.9, v.y + .3 + i % 4 * .4, v.z + Math.cos(a) * 2.5, i % 3 ? 0 : 4); }
+    this.on.banner('All ten coins', c ? `Your ${old.name} has been refactored into the Bugmobile` : `Your ${old.name} is now the Bugmobile. ${this.touchy ? 'Tap Bring my car' : 'Press R'} on foot to call it`);
+  }
+  // The four super cars: each is crossed off the first time you drive it, and its garage goes on the map
+  drove(c) {
+    const s = this.supers.find(q => q.type === c.type); if (!s || this.driven.has(s.type)) return; this.driven.add(s.type); this.persist(); this.sound.chime(); const n = this.driven.size, of = this.supers.length;
+    if (n < of) this.on.banner(s.name, `${n} of ${of} super cars driven. Its garage is on your map now`); else this.on.banner('Every super car driven', 'Their garages stay on your map, so you can borrow them whenever you like');
+  }
   // Tell the driver once each time the car gets worse
   report() {
     const c = this.p.car; if (!c || this.locked || c.state === this.told) return; this.told = c.state;
@@ -296,7 +317,7 @@ export class Game {
       const d = Math.hypot(m.x - p.x, m.z - p.z); m.g.visible = !(m.race && this.race); m.sp.visible = d > 15; if (d < 3.6 && p.y < 2 && !p.plane && !this.fall.on && !this.race && !this.talk.active) { this.near = m; const slow = p.car ? p.car.speed < 1 : this.walker.v < .5; m.dwell = slow ? (m.dwell || 0) + dt : 0; if (m.stop && !m.dismissed && m.dwell > .45 && !w0) this.open(m); } else if (d > 6) { m.dismissed = false; m.dwell = 0; }
     }
     this.flag.g.visible = this.target === 'pin' && !this.race; this.talk.update(dt);
-    this.hoard.forEach((s, i) => { const m = this.coinMeshes[i]; if (this.coins.has(i)) return; m.rotation.y += dt * 2; if (s.lift) s.y = COINS[i].y + Math.max(0, this.world.bridge.a - .3) * s.lift; m.position.y = s.y + Math.sin(this.time * 2 + i) * .15; if (Math.hypot(s.x - p.x, (s.y - p.y - .8) * .8, s.z - p.z) < s.reach) { this.coins.add(i); m.visible = false; this.sound.chime(); if (this.coins.size === COINS.length) this.reward(true); this.persist(); if (this.coins.size < COINS.length) this.on.banner('Coin found', `${this.coins.size} of ${COINS.length}. Unlike most coins, this one keeps its value.`); } });
+    this.hoard.forEach((s, i) => { const m = this.coinMeshes[i]; if (this.coins.has(i)) return; m.rotation.y += dt * 2; if (s.lift) s.y = COINS[i].y + Math.max(0, this.world.bridge.a - .3) * s.lift; m.position.y = s.y + Math.sin(this.time * 2 + i) * .15; if (Math.hypot(s.x - p.x, (s.y - p.y - .8) * .8, s.z - p.z) < s.reach) { this.coins.add(i); m.visible = false; this.sound.chime(); if (this.coins.size === COINS.length) this.upgrade(); this.persist(); if (this.coins.size < COINS.length) this.on.banner('Coin found', `${this.coins.size} of ${COINS.length}. Unlike most coins, this one keeps its value.`); } });
     this.street.update(dt); if (this.race?.street && p.car?.state === 'dead') this.street.finish(false, 'Your car crashed for good'); else if (this.race?.street && this.race.rival.state === 'dead') this.street.finish(true, 'They broke down');
     if (this.race && !(this.race.wait > 0)) { const R = this.race, G = R.gates[R.n]; R.t += dt; if (Math.hypot(G.x - p.x, G.z - p.z) < (R.street ? 11 : 8.5)) { R.n++; if (R.n < R.gates.length || !R.street) this.sound.chime(R.n < R.gates.length); if (R.n >= R.gates.length) { if (R.street) return this.street.finish(true); const t = R.t, rec = !this.best || t < this.best; if (rec) this.best = t; this.persist(); this.race = null; this.gate.g.visible = false; this.on.banner(rec ? 'New best time' : 'Hotfix deployed', `${t.toFixed(1)} s${rec ? '' : ` (best ${this.best.toFixed(1)} s)`}`); } else this.setGate(); } }
     if (!this.away && outOfBounds(p.x, p.y, p.z) && !this.sinking) { this.sinking = 1.1; for (let i = 0; i < 30; i++) this.puff(p.x, -1.4, p.z, 2); this.sound.burst(.4, 1500, .9); } if (this.sinking) { this.sinking -= dt; if (this.sinking <= 0) { this.sinking = 0; const m = 'Swimming is not a supported feature'; if (p.car) this.recover(m); else this.ashore(m); } }
@@ -328,7 +349,7 @@ export class Game {
   simulate(dt) {
     this.lot.update(this); const p = this.p, a = this.axis(), c = p.car;
     if (this.started) {
-      if (c) { Object.assign(c.input, { gas: Math.max(a.up, a.gas), brake: Math.max(a.down, a.brake), steer: a.x, hand: a.act, boost: a.boost }); if (this.sinking) Object.assign(c.input, { gas: 0, brake: 0 }); if (this.locked || this.race?.wait > 0) Object.assign(c.input, { gas: 0, brake: c.forward > .5 ? 1 : 0, steer: 0, hand: true, boost: false }); c.drive(dt, this.world, this.fx); c.sync(dt); }
+      if (c) { Object.assign(c.input, { gas: Math.max(a.up, a.gas), brake: Math.max(a.down, a.brake), steer: a.x, hand: a.act, boost: a.boost }); if (this.sinking) Object.assign(c.input, { gas: 0, brake: 0 }); if (this.locked || this.race?.wait > 0) Object.assign(c.input, { gas: 0, brake: c.forward > .5 ? 1 : 0, steer: 0, hand: true, boost: false }); c.drive(dt, this.world, this.fx); this.doorman(c); c.sync(dt); }
       else if (p.boat) this.helm.drive(dt, a, this.locked);
       else if (p.plane) this.wings.drive(dt, a, this.locked);
       else if (this.fall.on) this.fall.drive(dt, a);

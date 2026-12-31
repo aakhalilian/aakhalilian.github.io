@@ -68,7 +68,7 @@ export class Walker {
 }
 Walker.still = new THREE.Matrix4();
 // Things you cannot walk through: how close you get to the middle, or half the length and half the depth for long ones
-const SOLID = { vending: .85, atm: .7, phone: .6, cart: 1.05, arcade: .75, mail: .6, news: .65, scope: .5, cafe: .62, cafeb: .62, lamp: .46, crate: .9, bin: .7, hydrant: .52, meter: .4, psign: .4, para0: .38, para1: .38, para2: .38, para3: .38, bench: [1.24, .6] };
+const SOLID = { vending: .85, atm: .7, phone: .6, cart: 1.05, arcade: .75, mail: .6, news: .65, scope: .5, cafe: .62, cafeb: .62, lamp: .46, crate: .9, bin: .7, hydrant: .52, meter: .4, psign: .4, halt: .3, named: .32, flag: .3, plaque: .5, para0: .38, para1: .38, para2: .38, para3: .38, bench: [1.24, .6] };
 // In the air: one knee up, arms out for balance
 const JUMP = [-.95, .25, -.7, .35, 1.25, .55, .35, .6, -1.1, -.9, 0, 0, -.06, .08];
 // Ways to rest: legs, arms, knees, lean, elbows, hands in. Hands lie on the thighs, or prop you up on the sand

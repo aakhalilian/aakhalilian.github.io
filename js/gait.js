@@ -47,3 +47,11 @@ export function walk(ph, v, w, time = 0, gl = 0, gr = 0) {
   } return P;
 }
 
+/* ---------- somebody talks to you ---------- */
+// Stop and turn to whoever is talking, and afterwards back to the way you stood. True while that is going on. Those on a bench stay seated
+export function attend(q, dt) {
+  const held = q.hold != null; if (!held && q.stood == null) return false; q.v = 0; if (q.sits) return held; if (held) q.stood ??= q.h; else if (q.go) { q.stood = null; return false; } /* the ones who walk just go on */
+  const d = (held ? q.hold : q.stood) - q.h, turn = Math.atan2(Math.sin(d), Math.cos(d)); q.h += turn * Math.min(1, dt * 5.5); if (!held && Math.abs(turn) < .04) q.stood = null; return true;
+}
+// One hand talks along
+export function gesture(q, P) { if (q.says > 0) { const g = Math.sin(q.says * 5) * .16; P[3] = -.32 + g; P[9] = -1.15 + g * 1.6; } return P; }

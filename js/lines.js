@@ -27,6 +27,33 @@ export const PEOPLE = {
     { job: 'former code archaeologist', tone: 'wise', voice: 'old, curious and gentle', work: 'I used to dig up old code. Some of the comments were still warm.' },
     { job: 'chess player in Fork Park', tone: 'dry', voice: 'old and drily funny', work: 'I play chess in the park. I am eleven moves from winning since spring.' },
   ],
+  // at the airport: travellers, the people behind the desks, and the ones in orange
+  trip: [
+    { job: 'traveller on standby', tone: 'sunny', voice: 'cheerful and patient', work: 'I am waiting for a seat. I have been in the queue since the queue was empty.' },
+    { job: 'conference speaker', tone: 'dry', voice: 'dry and a little jet-lagged', work: 'I fly somewhere, say "it depends" for forty minutes, and fly home.' },
+    { job: 'remote worker', tone: 'dreamy', voice: 'dreamy and unhurried', work: 'I work from wherever the socket is. Today the socket is at gate two.' },
+    { job: 'visitor with a missing suitcase', tone: 'grumpy', voice: 'tired and grumpy but kind', work: 'My bag went to production without me. Nobody reviewed that.' },
+    { job: 'collector of boarding passes', tone: 'wise', voice: 'patient and well-travelled', work: 'I keep every boarding pass. They all expired. The trips did not.' },
+  ],
+  desk: [
+    { job: 'check-in agent', tone: 'sunny', voice: 'cheerful and precise', work: 'I check people in. A short message about what you packed is appreciated.' },
+    { job: 'lost baggage collector', tone: 'dry', voice: 'dry and deadpan', work: 'I find bags nobody points to any more, and I free the space.' },
+    { job: 'gate keeper', tone: 'grumpy', voice: 'strict and grumpy but fair', work: 'No pass, no merge. It is a simple gate.' },
+  ],
+  crew: [
+    { job: 'ramp marshaller', tone: 'dry', voice: 'dry and calm', work: 'I wave two sticks and forty tons do as I say. It never worked on my team.' },
+    { job: 'baggage loader', tone: 'grumpy', voice: 'grumpy and strong', work: 'Last in, first out. That is a stack, and it is hard on the back.' },
+    { job: 'aircraft mechanic', tone: 'wise', voice: 'careful and patient', work: 'I test before every release. Up there, nobody can roll back.' },
+    { job: 'refueller', tone: 'sunny', voice: 'upbeat and quick', work: 'I fill the tanks. Never ship on empty.' },
+  ],
+  // on the docks
+  dock: [
+    { job: 'dock worker', tone: 'grumpy', voice: 'grumpy and strong', work: 'I move containers. They all worked fine on the other dock.' },
+    { job: 'harbour pilot', tone: 'wise', voice: 'calm and a little salty', work: 'I bring boats in through the narrow part. Slow is smooth, smooth is merged.' },
+    { job: 'boat painter', tone: 'dreamy', voice: 'dreamy and poetic', work: 'I paint hulls. The sea reviews my work every winter, and rejects it.' },
+    { job: 'sailor between two trips', tone: 'sunny', voice: 'cheerful and full of stories', work: 'I sail. When the wind drops I call it a scheduled outage.' },
+    { job: 'marina attendant', tone: 'dry', voice: 'dry and observant', work: 'I look after the ropes. A loose end here is a real loose end.' },
+  ],
 };
 
 export const GREET = {
@@ -51,9 +78,9 @@ export const MOMENT = {
 
 // free: small talk the language model may answer in its own words. Everything else is a fact, so it always comes from here.
 export const TOPICS = [
-  { id: 'living', free: true, ask: ['What is it like living here?', 'Do you like this city?', 'How long have you lived here?'], answer: {
+  { id: 'living', free: true, ask: ['What is it like living here?', 'Do you like this city?', 'How is life in this city?'], answer: {
     sunny: ['Best place I know. The sea is close and the build is almost always green.', 'I came for a weekend and never merged back.'], grumpy: ['Loud by day, neon by night. I would not live anywhere else, and that annoys me.', 'It was better before the last update. It always was.'],
-    dry: ['The rent is reasonable. They charge by the pixel.', 'It is a grid with ambitions.'], dreamy: ['It feels like someone drew it on a good day and never wanted to stop.', 'In the evening the whole street glows. I forget what I went out for.'], wise: ['Long enough to see three frameworks come and go. The sea is still here.', 'A city is like old code. Be kind to it, and it keeps working.'] } },
+    dry: ['The rent is reasonable. They charge by the pixel.', 'It is a grid with ambitions.'], dreamy: ['It feels like someone drew it on a good day and never wanted to stop.', 'In the evening the whole street glows. I forget what I went out for.'], wise: ['I have seen three frameworks come and go here. The sea is still the sea.', 'A city is like old code. Be kind to it, and it keeps working.'] } },
   { id: 'work', free: true, ask: ['What do you do all day?', 'What do you do for a living?'], answer: null },
   { id: 'weather', free: true, ask: ['What do you make of this weather?', 'Is it always like this?'], answer: {
     clear: ['Not a cloud worth mentioning. Somebody closed all the tickets.', 'Clear sky, long shadows. Go and stand somewhere nice.'], cloudy: ['Overcast. The sky is still loading.', 'Grey, but soft. Good light for looking at buildings.'], rain: ['Rain makes the streets shine like a demo. Worth getting wet for.', 'It rains, the road reflects, everyone drives worse. Mind yourself.'],
@@ -79,7 +106,7 @@ export const WAY = {
 export const HINT = ['They say one hangs in the air off the beach ramp. You would need some speed.', 'Walk to the very end of the Deprecated Pier. Trust me.', 'Look for the fountain in Fork Park. Get your feet wet.', 'There is a ramp at the docks in Port 8080. One is floating past the end of it.', 'Follow the dirt track up The Greenfield, all the way to the windmill.',
   'When Breakpoint Bridge opens for a boat, most people wait. The ones who jump see something shiny halfway.', 'Drive out to Heartbeat Lighthouse and walk round to the side that faces the sea. Mind the cliff.', 'Upstream Harbor, Dock 2. Leave the car and walk to the very end, past all the boats.', 'Everybody at Shell Script Plaza looks up at the crab. Hardly anybody looks underneath.', 'At /home/admin, up at the top of Root Access Estates, the garage opens for anyone. The car is not the only thing in there.'];
 export const ALL_DONE = ['You have been everywhere already! Then the pier at sunset, just for yourself.', 'Nothing left on the map for you. Try the Hotfix Run, against the clock.'];
-export const NO_COINS = ['You have all ten! That explains the gold paint.'];
+export const NO_COINS = ['You have all ten! That explains what you drive.'];
 
 /* ---------- typed questions ---------- */
 // Things people know for certain. The first match wins, so nobody makes up a direction or a rule.
@@ -94,7 +121,7 @@ export const FACTS = [
   { when: /\b(nitro|boost(er)?)\b(?! of)/i, say: ['The sports cars have it: coupes, roadsters and muscle cars. Hold Shift and let it refill in between.'], tap: ['The sports cars have it: coupes, roadsters and muscle cars. Hold the Nitro button and let it refill in between.'] },
   { when: /^(?!.*\b(human|what|which|your|my|rat|arms) race\b)(?!.*\brace condition)(?!.*\bracing (heart|thoughts))(?!.*\b(heart|mind)\b).*\b(rac(e|es|ing)|checkpoints?)\b/i, say: ['Pull up next to a sports car and press E, most of them cannot resist. For a run against the clock, look for the brown sign on Ocean Boulevard.'], tap: ['Pull up next to a sports car and tap the yellow button, most of them cannot resist. For a run against the clock, look for the brown sign.'] },
   { when: /\b(repair|fix|broken|damaged?|wreck(ed)?|smok(e|es|ing))\b.*\b(car|vehicle|truck|bus|bike|engine)\b|\b(car|vehicle|truck|bus|bike|engine)\b.*\b(repair|fix|broken|damaged?|wreck(ed)?|smok(e|es|ing))\b|^how (do|can) i (repair|fix)( it| this)?\W*$/i, say: ['R puts a car back together and on the road. Not while the police are after you, though.'], tap: ['The Repair button puts a car back together and on the road. Not while the police are after you, though.'] },
-  { when: /\bgarages?\b/i, say: ['Up in Root Access Estates some of the garages open for anyone. Press E at the door. They leave the keys in, it is that kind of street.'], tap: ['Up in Root Access Estates some of the garages open for anyone. Tap the yellow button at the door. They leave the keys in.'] },
+  { when: /\bgarages?\b/i, say: ['Up in Root Access Estates some of the garages open for anyone. Press E at the door. They leave the keys in, it is that kind of street.', 'Four people up in Root Access Estates own something you will never see parked on a street. The garages are not even locked.'], tap: ['Up in Root Access Estates some of the garages open for anyone. Tap the yellow button at the door. They leave the keys in.', 'Four people up in Root Access Estates own something you will never see parked on a street. The garages are not even locked.'] },
   { when: /\b(windmill|greenfield)\b/i, say: ['Take the dirt track in the north-west, over the Greenfield. The windmill is at the top. Bring something with grip.'] },
   { when: /^(?!.*\byour?\b.*\b(like|love|enjoy|listen|play|favou?rite)\b).*\b(radio|music|headphones|(change|switch|next|which|other|what) (the )?stations?)\b/i, say: ['Q changes the station. On foot you will want your headphones on, the locals are sensitive.'], tap: ['The Radio button changes the station. On foot you will want your headphones on, the locals are sensitive.'] },
   { when: /\b(weather|rain(ing)?|snow(ing)?|storm|forecast)\b/i, say: 'weather' },

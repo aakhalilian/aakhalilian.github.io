@@ -45,7 +45,7 @@ export const NODES = {
   c1: at(-648, 204, 1.4), c2: at(-642, 106), c3: at(-652, 16), c4: at(-656, -74), c5: at(-648, -160), c6: at(-648, -252), c7: at(-650, -346),
   d1: at(-740, 204, 1.4), d2: at(-744, 116), d3: at(-752, 24), d4: at(-750, -66), d5: at(-742, -160), d6: at(-740, -252), d7: at(-744, -352),
   e1: at(-834, 204, 1.4), e2: at(-836, 112, 1.4), e3: at(-847, 22, 1.4), e4: at(-851, -70, 1.4), e5: at(-843, -160, 1.4), e6: at(-837, -252, 1.6), e7: at(-840, -346, 5),
-  n1: at(-690, -446, 13), n2: at(-790, -484, 12), n3: at(-848, -430, 8), n4: { ...at(-893, -548, 12), end: 12 },
+  n1: at(-664, -414, 17), n2: at(-790, -484, 12), n3: at(-848, -430, 8), n4: { ...at(-893, -548, 12), end: 12 },
   g1: es(316, -334, 4), w1: es(234, -374, 9), w2: es(176, -446, 18), w3: es(222, -528, 20), w4: es(318, -520, 17), w5: es(330, -424, 11),
   k1: es(404, -330, 4), k2: es(500, -366, 5.5), k3: es(574, -452, 7), k4: es(532, -548, 10), k5: es(424, -548, 14.5),
   t1: at(350, -108, .08), t2: at(380, -108, .08), t3: at(380, 180, .08), t4: at(350, 180, .08), // round the terminal
@@ -56,27 +56,27 @@ const HILL = { w: 6.2, walk: 3.2, lane: 2.6, cross: true }, LANE = { w: 4.3, wal
 const crooked = [0, 1, 2, 3].flatMap(k => [[-766 - k * 18, -160 + (k % 2 ? 10.5 : -10.5)]]);
 const PLAN = [
   // Avenues, from the canal to the marina
-  ['a1', 'a2', [], HILL, 'Mainstream Dr'], ['a2', 'a3', [], HILL, 'Mainstream Dr'], ['a3', 'a4', [], HILL, 'Mainstream Dr'], ['a4', 'a5', [], HILL, 'Mainstream Dr'], ['a5', 'a6', [], HILL, 'Mainstream Dr'], ['a6', 'a7', [[-476, -286, 5], [-510, -316, 8]], { ...HILL, wall: true }, 'Mainstream Dr'] /* wall: a drop to the water on its right */,
+  ['a1', 'a2', [], HILL, 'Mainstream Dr'], ['a2', 'a3', [], HILL, 'Mainstream Dr'], ['a3', 'a4', [], HILL, 'Mainstream Dr'], ['a4', 'a5', [], HILL, 'Mainstream Dr'], ['a5', 'a6', [], HILL, 'Mainstream Dr'], ['a6', 'a7', [[-475, -286, 5], [-510, -322, 8]], { ...HILL, wall: true }, 'Mainstream Dr'] /* wall: a drop to the water on its right */,
   ['b1', 'b2', [], HILL, 'Cherry Pick Ave'], ['b3', 'b4', [], HILL, 'Cherry Pick Ave'], ['b4', 'b5', [], HILL, 'Cherry Pick Ave'], ['b5', 'b6', [], HILL, 'Cherry Pick Ave'], ['b6', 'a7', [], HILL, 'Cherry Pick Ave'],
   ['c1', 'c2', [], HILL, 'Stack Ave'], ['c2', 'c3', [], HILL, 'Stack Ave'], ['c3', 'c4', [], HILL, 'Stack Ave'], ['c4', 'c5', [], HILL, 'Stack Ave'], ['c5', 'c6', [], HILL, 'Stack Ave'], ['c6', 'c7', [], HILL, 'Stack Ave'],
   ['d1', 'd2', [], HILL, 'Overflow Ave'], ['d2', 'd3', [], HILL, 'Overflow Ave'], ['d3', 'd4', [], HILL, 'Overflow Ave'], ['d4', 'd5', [], HILL, 'Overflow Ave'], ['d5', 'd6', [], HILL, 'Overflow Ave'], ['d6', 'd7', [], HILL, 'Overflow Ave'],
   ['e1', 'e2', [], HILL, 'Port Forward Dr'], ['e2', 'e3', [], HILL, 'Port Forward Dr'], ['e3', 'e4', [], HILL, 'Port Forward Dr'], ['e4', 'e5', [], HILL, 'Port Forward Dr'], ['e5', 'e6', [], HILL, 'Port Forward Dr'], ['e6', 'e7', [], HILL, 'Port Forward Dr'],
   // Streets that climb over the hill
   ['a1', 'b1', [], HILL, 'Floating Point Rd'], ['b1', 'c1', [], HILL, 'Floating Point Rd'], ['c1', 'd1', [], HILL, 'Floating Point Rd'], ['d1', 'e1', [], HILL, 'Floating Point Rd'],
-  ['a2', 'b2', [[-514, 121]], HILL, 'Stash St'], ['b2', 'c2', [[-600, 104]], HILL, 'Stash St'], ['d2', 'e2', [], HILL, 'Stash St'],
+  ['a2', 'b2', [[-514, 121]], HILL, 'Stash St'], ['b2', 'c2', [[-600, 104]], HILL, 'Stash St'], ['c2', 'd2', [], HILL, 'Stash St'], ['d2', 'e2', [], HILL, 'Stash St'],
   ['a3', 'b3', [], HILL, 'Sandbox St'], ['b3', 'c3', [], HILL, 'Sandbox St'], ['c3', 'd3', [], HILL, 'Sandbox St'], ['d3', 'e3', [[-800, 32]], HILL, 'Sandbox St'],
   ['a4', 'b4', [], HILL, 'Refactor Row'], ['b4', 'c4', [], HILL, 'Refactor Row'], ['c4', 'd4', [], HILL, 'Refactor Row'], ['d4', 'e4', [], HILL, 'Refactor Row'],
   ['a5', 'b5', [], HILL, 'Spaghetti Code St'], ['b5', 'c5', [], HILL, 'Spaghetti Code St'], ['c5', 'd5', [], HILL, 'Spaghetti Code St'], ['d5', 'e5', crooked, { w: 3.5, walk: 0, lane: 1.6, quiet: true, crooked: true }, 'Spaghetti Code St'],
   ['a6', 'b6', [], HILL, 'Breakpoint Blvd'], ['b6', 'c6', [], HILL, 'Breakpoint Blvd'], ['c6', 'd6', [], HILL, 'Breakpoint Blvd'], ['d6', 'e6', [], HILL, 'Breakpoint Blvd'],
-  ['a7', 'c7', [[-608, -330]], HILL, 'Edge Case Rd'], ['c7', 'd7', [[-698, -364]], HILL, 'Edge Case Rd'], ['d7', 'e7', [[-790, -334]], HILL, 'Edge Case Rd'],
+  ['a7', 'c7', [[-608, -337]], HILL, 'Edge Case Rd'], ['c7', 'd7', [[-698, -358]], HILL, 'Edge Case Rd'], ['d7', 'e7', [[-790, -334]], HILL, 'Edge Case Rd'],
   // The winding road round the north shore, out to the lighthouse
-  ['c7', 'n1', [[-664, -394]], ROAD, 'Edge Case Rd'], ['a7', 'n1', [[-604, -372], [-640, -412], [-668, -418]], ROAD, 'Tail Recursion Rd'], ['n1', 'n2', [[-724, -478], [-756, -456]], ROAD, 'Tail Recursion Rd'], ['n2', 'n3', [[-822, -492], [-846, -468]], ROAD, 'Tail Recursion Rd'], ['e7', 'n3', [[-850, -388]], ROAD, 'Port Forward Dr'], ['n3', 'n4', [[-866, -462], [-862, -500], [-884, -520]], { ...ROAD, quiet: true }, 'Heartbeat Ln'],
+  ['c7', 'n1', [[-651, -378]], ROAD, 'Edge Case Rd'], ['a7', 'n1', [[-589, -375], [-626, -401]], { ...ROAD, wall: true }, 'Tail Recursion Rd'], ['n1', 'n2', [[-706, -434], [-748, -470]], ROAD, 'Tail Recursion Rd'], ['n2', 'n3', [[-824, -467]], ROAD, 'Tail Recursion Rd'], ['e7', 'n3', [[-850, -388]], ROAD, 'Port Forward Dr'], ['n3', 'n4', [[-874, -452], [-882, -498]], { ...ROAD, quiet: true }, 'Heartbeat Ln'],
   // Root Access Estates
-  ['g1', 'w1', [[284, -366]], LANE, 'Sudo Ln'], ['w1', 'w2', [[196, -398]], LANE, 'Sudo Ln'], ['w2', 'w3', [[182, -492]], LANE, 'Sudo Ln'], ['w3', 'w4', [[270, -540]], LANE, 'Privilege Way'], ['w4', 'w5', [[340, -470]], LANE, 'Root Access Dr'], ['g1', 'w5', [[336, -376]], LANE, 'Root Access Dr'],
-  ['g1', 'k1', [[360, -342]], LANE, 'Superuser Dr'], ['k1', 'k2', [[452, -332]], LANE, 'Superuser Dr'], ['k2', 'k3', [[548, -398]], LANE, 'Superuser Dr'], ['k3', 'k4', [[570, -508]], LANE, 'Superuser Dr'], ['k4', 'k5', [[480, -568]], LANE, 'Privilege Way'], ['k5', 'w4', [[368, -532]], LANE, 'Privilege Way'], ['w5', 'k2', [[388, -412], [440, -398], [478, -392]], LANE, 'Homedir Way'],
-  ['w1', 'u1', [[224, -340]], { ...LANE, quiet: true }, 'Chmod Ct'], ['k4', 'u2', [[566, -546]], { ...LANE, quiet: true }, 'Admin Ct'], ['w5', 'u3', [[364, -440]], { ...LANE, quiet: true }, 'Shell Ct'], ['w2', 'u4', [[220, -452]], { ...LANE, quiet: true }, 'Dotfile Ct'],
+  ['g1', 'w1', [[284, -366]], LANE, 'Sudo Ln'], ['w1', 'w2', [[196, -398]], LANE, 'Sudo Ln'], ['w2', 'w3', [[182, -492]], LANE, 'Sudo Ln'], ['w3', 'w4', [[270, -540]], LANE, 'Privilege Way'], ['w4', 'w5', [[326, -470]], LANE, 'Root Access Dr'], ['g1', 'w5', [[326, -379]], LANE, 'Root Access Dr'],
+  ['g1', 'k1', [[360, -333]], LANE, 'Superuser Dr'], ['k1', 'k2', [[452, -332]], LANE, 'Superuser Dr'], ['k2', 'k3', [[548, -398]], LANE, 'Superuser Dr'], ['k3', 'k4', [[557, -506]], LANE, 'Superuser Dr'], ['k4', 'k5', [[480, -568]], LANE, 'Privilege Way'], ['k5', 'w4', [[368, -532]], LANE, 'Privilege Way'], ['w5', 'k2', [[382, -404], [440, -392]], LANE, 'Homedir Way'],
+  ['w1', 'u1', [[224, -340]], { ...LANE, quiet: true }, 'Chmod Ct'], ['k4', 'u2', [[562, -551]], { ...LANE, quiet: true }, 'Admin Ct'], ['w5', 'u3', [[364, -449]], { ...LANE, quiet: true }, 'Shell Ct'], ['w2', 'u4', [[220, -452]], { ...LANE, quiet: true }, 'Dotfile Ct'],
   // The airport: arrivals on the ground, departures one floor up, so the road climbs a ramp and comes down again
-  ['8,2', 't1', [[304, -108, .08]], AIR, 'Terminal Dr'], ['t1', 't2', [], AIR, 'Terminal Dr'], ['t1', 't4', [], AIR, 'Inbound Rd'], ['t2', 't3', [[380, -90, .08], [380, -36, 5.5], [380, 108, 5.5], [380, 162, .08]], AIR, 'Outbound Rd'], ['t4', 't3', [], AIR, 'Terminal Dr'], ['8,6', 't4', [[304, 180, .08]], AIR, 'Terminal Dr'],
+  ['8,2', 't1', [[304, -108, .08]], AIR, 'Terminal Dr'], ['t1', 't2', [], AIR, 'Terminal Dr'], ['t1', 't4', [], AIR, 'Inbound Rd'], ['t2', 't3', [[380, -90, .08], [380, -36, 5.5], [380, 108, 5.5], [380, 162, .08]], { ...AIR, ramp: true }, 'Outbound Rd'], ['t4', 't3', [], AIR, 'Terminal Dr'], ['8,6', 't4', [[304, 180, .08]], AIR, 'Terminal Dr'],
   // The ways in from the city. '0,0' is a corner of the city's own grid
   ['0,0', 'a6', [[-342, -252, 2.3], [-364, -252, 3.8], [-424, -252, 3.8], [-446, -252, 4]], { w: 6.2, walk: 2.4, lane: 2.6, bridge: true }, 'Breakpoint Bridge'],
   ['8,0', 'g1', [[288, -286, .8], [300, -312, 2.4]], { ...LANE, w: 5, lane: 2.4 }, 'Root Access Dr'], ['8,1', 'k1', [[318, -181, .1], [350, -205, .8], [380, -254, 2.2], [396, -296, 3.4]], { ...LANE, w: 5, lane: 2.4 }, 'Shoreline Dr'],
@@ -85,9 +85,12 @@ const cityNode = k => { const [i, j] = k.split(',').map(Number); return { x: -28
 for (const [a, b] of PLAN) for (const k of [a, b]) NODES[k] ||= cityNode(k);
 for (const k in NODES) Object.assign(NODES[k], { key: k, arms: [] });
 
+// Where only two streets meet and the bend is a gentle one, both run through it in the same direction, so there is no kink
+const ways = {}; for (const [a, b, via] of PLAN) { const go = (k, m, q) => { const x = q[0] - NODES[k].x, z = q[1] - NODES[k].z, l = Math.hypot(x, z); (ways[k] ||= []).push([x / l, z / l, m]); }; go(a, b, via[0] || [NODES[b].x, NODES[b].z]); go(b, a, via[via.length - 1] || [NODES[a].x, NODES[a].z]); }
+const flow = (k, m) => { const w = ways[k]; if (NODES[k].city || w.length !== 2 || w[0][0] * w[1][0] + w[0][1] * w[1][1] > -.45) return null; const [p, q] = w[0][2] === m ? w : [w[1], w[0]], x = p[0] - q[0], z = p[1] - q[1], l = Math.hypot(x, z); return [x / l, z / l]; };
 // Every street becomes a row of points about 3 m apart: x, z, height, the way it runs and the distance from its start
 export const EDGES = PLAN.map(([a, b, via, o, name], id) => {
-  const A = NODES[a], B = NODES[b], first = via[0] || [B.x, B.z], last = via[via.length - 1] || [A.x, A.z], off = (n, q, d) => { const l = Math.hypot(q[0] - n.x, q[1] - n.z); return [n.x + (q[0] - n.x) / l * d, n.z + (q[1] - n.z) / l * d]; }, part = via.length ? .6 : .4, run = o.crooked ? 9 : Math.min(15, Math.hypot(first[0] - A.x, first[1] - A.z) * part), run2 = o.crooked ? 9 : Math.min(15, Math.hypot(last[0] - B.x, last[1] - B.z) * part);
+  const A = NODES[a], B = NODES[b], first = via[0] || [B.x, B.z], last = via[via.length - 1] || [A.x, A.z], off = (n, q, d) => { const t = flow(n.key, n === A ? b : a); if (t) return [n.x + t[0] * d, n.z + t[1] * d]; const l = Math.hypot(q[0] - n.x, q[1] - n.z); return [n.x + (q[0] - n.x) / l * d, n.z + (q[1] - n.z) / l * d]; }, part = via.length ? .6 : .4, run = o.crooked ? 9 : Math.min(15, Math.hypot(first[0] - A.x, first[1] - A.z) * part), run2 = o.crooked ? 9 : Math.min(15, Math.hypot(last[0] - B.x, last[1] - B.z) * part);
   const line = smooth([[A.x, A.z], off(A, first, run), ...via.map(v => [v[0], v[1]]), off(B, last, run2), [B.x, B.z]], o.crooked ? 1.5 : 3), n = line.length, s = new Float32Array(n), h = new Float32Array(n); for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
   // Flat where streets meet, an even slope in between, and rounded where one becomes the other
   const L = s[n - 1], flat = Math.min(13, L * .2), knots = [[0, A.h], [flat, A.h]]; for (const v of via) if (v[2] !== undefined) { let k = 0; for (let i = 0; i < n; i++) if (Math.hypot(line[i][0] - v[0], line[i][1] - v[1]) < Math.hypot(line[k][0] - v[0], line[k][1] - v[1])) k = i; knots.push([s[k], v[2]]); } knots.push([L - flat, B.h], [L, B.h]);
@@ -106,11 +109,12 @@ export function on(e, s, out = spot) {
 
 /* ---------- corners ---------- */
 // Where two streets meet the kerb goes round in an arc. Each corner: the two kerb ends, the arc between them, and the outer corner of the pavement
+const J = [0, 0, 0, 0, 0], JOIN = { '0,0': [3.2, 1.8], '8,0': [3.2, 3] }; // how round the kerb is where a road leaves the city: left and right of it. Less where the city's own street runs straight on
 const cross = (px, pz, dx, dz, qx, qz, ex, ez) => { const D = dx * ez - dz * ex; if (Math.abs(D) < .12) return null; const t = ((qx - px) * ez - (qz - pz) * ex) / D; return [px + dx * t, pz + dz * t, t]; };
 for (const k in NODES) {
-  const n = NODES[k]; if (n.city || n.end) { for (const a of n.arms) { const c = n.end ? Math.sqrt(n.end ** 2 - a.e.w ** 2) : 0; a.cut = [c, c]; } continue; } n.corners = []; const A = n.arms.sort((p, q) => Math.atan2(p.dz, p.dx) - Math.atan2(q.dz, q.dx)); for (const a of A) a.cut = [0, 0];
+  const n = NODES[k]; if (n.city) { for (const a of n.arms) { a.join = JOIN[k] || [3.2, 3.2]; a.cut = a.join.map(r => 8 + r); } continue; } if (n.end) { for (const a of n.arms) { const c = Math.sqrt(n.end ** 2 - a.e.w ** 2); a.cut = [c, c]; } continue; } n.corners = []; const A = n.arms.sort((p, q) => Math.atan2(p.dz, p.dx) - Math.atan2(q.dz, q.dx)); for (const a of A) a.cut = [0, 0];
   A.forEach((p, i) => { // from arm p clockwise to arm q: the right side of p, the left side of q (leaving the crossing, z points down)
-    const q = A[(i + 1) % A.length]; if (q === p) return; const nx = -p.dz, nz = p.dx, mx = q.dz, mz = -q.dx, w1 = p.e.w, w2 = q.e.w, o1 = w1 + p.e.walk, o2 = w2 + q.e.walk, turn = (Math.atan2(q.dz, q.dx) - Math.atan2(p.dz, p.dx) + 6.2832) % 6.2832;
+    const q = A[(i + 1) % A.length]; if (q === p) return; const nx = -p.dz, nz = p.dx, mx = q.dz, mz = -q.dx, w1 = p.e.w, w2 = q.e.w, thin = (a, b) => a.e.walk || (b.e.walk ? 1.7 : 0) /* the pavement does not stop dead at a country road, it gets narrower */, o1 = w1 + thin(p, q), o2 = w2 + thin(q, p), turn = (Math.atan2(q.dz, q.dx) - Math.atan2(p.dz, p.dx) + 6.2832) % 6.2832;
     let I = cross(n.x + nx * w1, n.z + nz * w1, p.dx, p.dz, n.x + mx * w2, n.z + mz * w2, q.dx, q.dz), O = cross(n.x + nx * o1, n.z + nz * o1, p.dx, p.dz, n.x + mx * o2, n.z + mz * o2, q.dx, q.dz); const c = { n, p, q, arc: [] };
     if (!I || !O || turn > 2.6) { // nearly straight on, or the outside of a bend: no corner to go round
       const s = 2; c.arc = [[n.x + nx * w1 + p.dx * s, n.z + nz * w1 + p.dz * s], ...(turn > 3.3 && I ? [[I[0], I[1]]] : []), [n.x + mx * w2 + q.dx * s, n.z + mz * w2 + q.dz * s]]; c.out = [[n.x + nx * o1 + p.dx * s, n.z + nz * o1 + p.dz * s], ...(turn > 3.3 && O ? [[O[0], O[1]]] : []), [n.x + mx * o2 + q.dx * s, n.z + mz * o2 + q.dz * s]]; p.cut[1] = q.cut[0] = s;
@@ -120,8 +124,21 @@ for (const k in NODES) {
       if (O[2] > p.cut[1]) c.out = [c.out[0], c.out[2]];
     } n.corners.push(c);
   });
+  // A street that just turns the corner: the outer kerb runs round the same centre as the inner one, and the lanes keep their width
+  const a = A.length === 2 && n.corners.find(c => c.C), b = a && n.corners.find(c => c !== a); if (b && b.out.length > 2 && a.p.e.w === a.q.e.w) {
+    const R = a.r + 2 * a.p.e.w, k = R / a.r, far = (R + a.p.e.walk) / a.r, from = ([x, z], f) => [a.C[0] + (x - a.C[0]) * f, a.C[1] + (z - a.C[1]) * f], l = a.arc.length - 1; b.arc = a.arc.map(p => from(p, k)).reverse(); b.out = [from(a.arc[l], far), b.out[1], from(a.arc[0], far)]; b.bend = true; b.p.cut[1] = a.q.cut[0]; b.q.cut[0] = a.p.cut[1]; n.bend = { C: a.C, r: a.r, R, arc: a.arc, p: a.p, q: a.q };
+  }
 }
 for (const e of EDGES) { const arm = (n, way) => n.arms.find(a => a.e === e && a.way === way), a = arm(e.a, 1), b = arm(e.b, -1); e.cut = { right: [a.cut[1], b.cut[0]], left: [a.cut[0], b.cut[1]] }; } // how much of each kerb the crossings take, seen along the street
+
+// How high the kerb is along the arc of a corner: it follows both streets, also when one of them climbs
+const armY = (a, s) => on(a.e, a.way > 0 ? s : a.e.L - s, J)[2];
+for (const k in NODES) for (const c of NODES[k].corners || []) { const { n, p, q, arc } = c, m = arc.length - 1, M = arc[m >> 1], hp = armY(p, p.cut[1]), hq = armY(q, q.cut[0]), far = a => Math.max(0, (M[0] - n.x) * a.dx + (M[1] - n.z) * a.dz), mid = m < 3 ? n.h : (armY(p, far(p)) + armY(q, far(q))) / 2; c.h = arc.map((_, j) => { const t = j / m; return t < .5 ? mix(hp, mid, t * 2) : mix(mid, hq, t * 2 - 1); }); }
+// The rounded kerbs where a road leaves the city: how high it is there, or null everywhere else
+const JOINS = Object.values(NODES).filter(n => n.city).flatMap(n => n.arms.map(a => ({ ...a, n })));
+export function joinHeight(x, z) {
+  for (const { n, e, dx, dz, join } of JOINS) { const X = x - n.x, Z = z - n.z, s = X * dx + Z * dz; if (s < 8 || s > 12) continue; const l = Z * dx - X * dz, r = join[l > 0 ? 1 : 0], a = Math.abs(l) - e.w; if (a < 0 || a > Math.max(r, e.walk)) continue; return on(e, s, J)[2] + (s < 8 + r && a < r && Math.hypot(8 + r - s, r - a) > r ? 0 : KERB); } return null;
+}
 
 /* ---------- finding the street under a point ---------- */
 const CELL = 16, map = new Map(), key = (a, b) => a * 4096 + b, put = (x0, z0, x1, z1, o) => { for (let a = Math.floor(x0 / CELL); a <= Math.floor(x1 / CELL); a++) for (let b = Math.floor(z0 / CELL); b <= Math.floor(z1 / CELL); b++) { const k = key(a, b); (map.get(k) || map.set(k, []).get(k)).push(o); } };
@@ -136,6 +153,7 @@ export function street(x, z, extra = 0) {
     best = d; hit.h = e.h[i] + (e.h[i + 1] - e.h[i]) * k; hit.walk = d > 0; hit.e = e; hit.s = e.s[i] + (e.s[i + 1] - e.s[i]) * k; hit.d = d;
   }
   if (!hit.e) return false; if (hit.walk && hit.e.walk && best < 4.5) for (const n of [hit.e.a, hit.e.b]) if (n.corners && Math.abs(x - n.x) < 18 && Math.abs(z - n.z) < 18) for (const c of n.corners) if (c.C && Math.hypot(x - c.C[0], z - c.C[1]) > c.r && (x - c.C[0]) * (c.I[0] - c.C[0]) + (z - c.C[1]) * (c.I[1] - c.C[1]) > 0) { const u = (x - c.I[0]) * c.p.dx + (z - c.I[1]) * c.p.dz, v = (x - c.I[0]) * c.q.dx + (z - c.I[1]) * c.q.dz, t = Math.hypot(c.arc[0][0] - c.I[0], c.arc[0][1] - c.I[1]); if (u > -.1 && v > -.1 && u + v < t * 1.5) hit.walk = false; } // inside the rounded corner it is road
+  for (const n of [hit.e.a, hit.e.b]) if (n.bend) { const { C, r, R, p, q } = n.bend, X = x - n.x, Z = z - n.z; if (X * p.dx + Z * p.dz < p.cut[1] && X * q.dx + Z * q.dz < q.cut[0]) { const d = Math.hypot(x - C[0], z - C[1]); hit.walk = d < r || d > R; } }
   return true;
 }
 
@@ -155,7 +173,7 @@ function shape(F, line, base) {
   }
   // Streets, then flat ground for buildings
   const gap = new Float32Array(N).fill(1e9), level = (k, y, d) => { if (d < gap[k]) { gap[k] = d; h[k] = y; held[k] = 1; } };
-  for (const e of EDGES) for (let i = 0; i < e.n - 1; i++) { const ax = e.x[i], az = e.z[i], dx = e.x[i + 1] - ax, dz = e.z[i + 1] - az, W = e.w + e.walk + 2.6; if (e.bridge && ax < -430) continue; if (Math.max(ax, ax + dx) < x0 - W || Math.min(ax, ax + dx) > F.x1 + W || az < z0 - W || az > F.z1 + W) continue; spread(ax + dx / 2, az + dz / 2, W + 2.5, (k, X, Z) => { const q = clamp(((X - ax) * dx + (Z - az) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(X - ax - dx * q, Z - az - dz * q); if (d < (e.wall && (Z - az) * dx - (X - ax) * dz > 0 ? e.w + e.walk - 2.9 : W) && land[k]) level(k, mix(e.h[i], e.h[i + 1], q) - .08, d - e.w - e.walk); }); }
+  for (const e of EDGES) for (let i = 0; i < e.n - 1; i++) { const ax = e.x[i], az = e.z[i], dx = e.x[i + 1] - ax, dz = e.z[i + 1] - az, W = e.w + e.walk + 2.6; if (e.bridge && ax < -430) continue; if (Math.max(ax, ax + dx) < x0 - W || Math.min(ax, ax + dx) > F.x1 + W || az < z0 - W || az > F.z1 + W) continue; spread(ax + dx / 2, az + dz / 2, W + 2.5, (k, X, Z) => { const q = clamp(((X - ax) * dx + (Z - az) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(X - ax - dx * q, Z - az - dz * q); if (d < (e.wall && (e.walk || e.s[i] > e.cut.right[0] + 8 && e.s[i] < e.L - e.cut.right[1]) && (Z - az) * dx - (X - ax) * dz > 0 ? e.w + (e.walk ? e.walk - 2.9 : -1) : W) && land[k]) level(k, mix(e.h[i], e.h[i + 1], q) - .08, d - e.w - e.walk); }); }
   for (const k in NODES) { const n = NODES[k], R = n.end ? n.end + 4 : 0; if (R) spread(n.x, n.z, R, (q, X, Z) => { const d = Math.hypot(X - n.x, Z - n.z); if (d < R) level(q, n.h - .08, d - n.end - 1.7); }); }
   for (const p of PADS) { const s = Math.sin(p.a || 0), c = Math.cos(p.a || 0), R = Math.hypot(p.w, p.d) / 2 + 3; if (p.x < x0 - R || p.x > F.x1 + R || p.z < z0 - R || p.z > F.z1 + R) continue; spread(p.x, p.z, R, (k, X, Z) => { const dx = X - p.x, dz = Z - p.z, l = Math.abs(dx * c - dz * s) - p.w / 2, f = Math.abs(dx * s + dz * c) - p.d / 2, d = Math.max(l, f); if (d < 1.5 && land[k]) level(k, p.y - .06, 2.7 + Math.max(0, d)); }); }
   // Along a quay the ground is level with the street behind it, and where the city begins it is level with the city
@@ -169,6 +187,7 @@ function shape(F, line, base) {
   // The ground must stay below every road and drive, also where a bend folds back above itself
   const dip = (x, z, y) => { if (x < x0 || z < z0 || x >= F.x1 || z >= F.z1) return; const o = read(F, x, z) - y; if (o <= 0) return; const k = ((z - z0) / G | 0) * nx + ((x - x0) / G | 0); for (const i of [k, k + 1, k + nx, k + nx + 1]) h[i] -= o; }, q = [0, 0, 0, 0, 0];
   for (const e of EDGES) if (!e.bridge) for (let s = 0; s <= e.L; s += .8) { on(e, s, q); const W = e.w + e.walk + .4; for (let l = -W; l <= W; l += .8) dip(q[0] - q[4] * l, q[1] + q[3] * l, q[2] - .07); } for (const [x, z, y] of LOW) dip(x, z, y);
+  for (const k in NODES) for (const c of NODES[k].corners || []) for (let j = 0; j < c.arc.length; j++) for (const u of j + 1 < c.arc.length ? [0, .33, .67] : [0]) { const [ax, az] = c.arc[j], [bx, bz] = c.arc[Math.min(j + 1, c.arc.length - 1)], n = c.n, X = mix(ax, bx, u) - n.x, Z = mix(az, bz, u) - n.z, H = mix(c.h[j], c.h[Math.min(j + 1, c.h.length - 1)], u), l = Math.hypot(X, Z); for (let d = 0; d < l + 1.2; d += .8) dip(n.x + X * d / l, n.z + Z * d / l, mix(n.h, H, Math.min(1, d / l)) - .1); }
   F.land = land; F.near = near; F.wide = wide;
 }
 let made = false;
