@@ -1,6 +1,7 @@
 // Cars: models, arcade driving physics and the traffic that fills the streets.
 import * as THREE from '../lib/three.js';
 import { groundHeight, nodeX, nodeZ, COLS, ROWS, EDGE, onPier, hilly, footing } from './world.js';
+import { hit } from './land.js';
 import { NET, along2, stopAt, startAt, nearest, inCity, cityNode } from './roads.js';
 import { surface } from './sky.js';
 import { TYPES, paintFor, model, rider, driver, pit, truckArt, vanArt, busSign, pedalParts, PEDAL } from './models.js';
@@ -47,6 +48,8 @@ function paintMaterial(t, map, color = '#fff', sore = false) {
   m.customProgramCacheKey = () => sore ? 'arch-sore' : 'arch'; return m;
 }
 
+// The height of the ground without the step up to the pavement
+const bed = (x, z) => { hit.up = 0; return groundHeight(x, z) - hit.up; };
 export class Vehicle {
   constructor(scene, type, x, z, h, color) {
     const t = this.t = TYPES[type], g = model(type), M = materials(); this.type = type; this.name = t.name;
@@ -157,9 +160,11 @@ export class Vehicle {
     if (g > this.y + .75) { // the tall side of a ramp is a wall
       this.x = px; this.z = pz; const hit = this.speed, wx = this.vx / (hit || 1), wz = this.vz / (hit || 1); this.vx *= -.25; this.vz *= -.25; if (hit > 3) fx?.crash({ a: this, da: hit * 1.25, x: px + wx * this.t.L / 2, z: pz + wz * this.t.L / 2 }); g = groundHeight(px, pz);
     }
-    const slope = (g - this.y) / Math.max(dt, .001), hill = hilly(this.x, this.z);
+    const hill = hilly(this.x, this.z), v0 = this.speed, far = this.rolled = hill && !this.air && v0 > 1 ? Math.min(3, (this.rolled || 0) + v0 * dt) : 0, rise = far < 3 ? 0 : bed(this.x, this.z) - bed(this.x - this.vx / v0 * 3, this.z - this.vz / v0 * 3);
+    // How fast the road lifts you. In the hills over the last 3 m, once you have rolled that far: a kerb is a step, not a steep street, and must not throw you in the air. Neither must a hole behind you, like the gap in the bridge
+    const slope = hill && v0 > 1 ? rise < 2.4 ? rise / 3 * v0 : 0 : (g - this.y) / Math.max(dt, .001);
     // Fast over the top of a steep street: when a thrown stone would be above the road by now, so are you
-    if (hill && !this.air && this.x < -344 && this.speed > 14) { const v = this.toss = Math.max(slope, (this.toss || 0) - 17 * dt); this.over = Math.max(0, (this.over || 0) + (v - slope) * dt); if (v <= slope) this.over = 0; if (this.over > .14 && v > 1.2) { this.air = true; this.airTime = 0; this.vy = Math.min(v, 13); this.over = this.toss = 0; } } else this.over = this.toss = 0;
+    if (hill && !this.air && this.x < -344 && this.speed > 14) { const v = this.toss = Math.max(slope, (this.toss || 0) - 17 * dt); if (v === slope) this.steep = v; this.over = Math.max(0, (this.over || 0) + (v - slope) * dt); if (v <= slope) this.over = 0; if (this.over > .14 && v > 1.2) { this.air = true; this.airTime = 0; this.vy = Math.min(this.steep * 1.5, 13); /* half as much again as the hill gives: more fun */ this.over = this.toss = 0; } } else this.over = this.toss = 0;
     if (this.air) {
       this.vy -= 17 * dt; this.y += this.vy * dt; this.airTime += dt;
       if (this.y <= g) { const v = hill ? Math.max(0, -this.vy + Math.min(0, (groundHeight(this.x + this.vx * .06, this.z + this.vz * .06) - g) / .06)) : -this.vy; /* coming down on a slope is softer */ this.y = g; this.air = false; this.vy = 0; this.bounce = Math.min(.16, v * .014); if (v > 5) fx?.land(this, v, this.airTime); }

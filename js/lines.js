@@ -110,10 +110,10 @@ export const NO_COINS = ['You have all ten! That explains what you drive.'];
 
 /* ---------- typed questions ---------- */
 // Things people know for certain. The first match wins, so nobody makes up a direction or a rule.
-//   way: real directions, coin: a real hint, name, work, weather: their own answer, about, contact: directions to that stop
+//   way: real directions, coin: a real hint, name, work, weather: their own answer, about: directions to that stop
 // Keep them narrow: anything that matches nothing is small talk, and small talk is allowed to be made up
 export const FACTS = [
-  { when: /\bcontact (details?|info\w*|form|page|office)\b|\b(how|where|can|could|want|like|need)\b.*\b(contact|e-?mail|hire|reach) (you|him|her|them|the (owner|developer|creator|author))\b|\b(for hire|hiring|get in touch|e-?mail address)\b/i, say: 'contact' },
+  { when: /\bcontact (details?|info\w*|form|page|office)\b|\b(how|where|can|could|want|like|need)\b.*\b(contact|e-?mail|hire|reach) (you|him|her|them|the (owner|developer|creator|author))\b|\b(for hire|hiring|get in touch|e-?mail address)\b/i, say: 'about' },
   { when: /\b(who (made|built|created|owns|designed|runs)|creator|portfolio|(the|this) (developer|owner)|resume|cv)\b/i, say: 'about' },
   { when: /^(?!.*\b(crypto|meme|flip|flipping|toss|bit)[ -]?(a |the )?coins?\b)(?!.*\bcoin (toss|flip)\b).*\bcoins?\b/i, say: 'coin' },
   { when: /^(?!.*\b(movie|film|rock|pop|tv|porn|super|shooting|football|rising)[ -]?stars?\b)(?!.*\b(sky|tonight|at night|star (wars|trek|signs?))\b)(?=.*\bstars?\b).*(\b(wanted|police|cops?|pursuit|chase)\b|\bstars?\b.*\b(mean|level)\b|\b(get rid of|lose|losing|drop|how many|which|what are|why|have|got|get) (do i have |i have |the |these |those |my |any |more |\w+ )?stars?\b)/i, say: ['Those stars mean the Code Police want you. One star is two cars, five stars is every car they have.', 'The more stars, the more patrol cars. Stay out of their sight and the stars go away.'] },

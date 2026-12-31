@@ -5,6 +5,7 @@ import * as THREE from '../lib/three.js';
 import { RAPTORS as T } from './tuning.js';
 import { shell, pieceOf, FOIL, thick } from './planes.js';
 import { LEVEL } from './sea.js';
+import { U } from './units.js';
 import { glow } from './textures.js';
 
 const G = 9.81, R = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), NAME = ['RAPTOR ONE', 'RAPTOR TWO'];
@@ -126,7 +127,7 @@ export class Raptors {
   // For the screen: { mode, text, angle seen from where you look, k how close }
   warn(dt, up) {
     const g = this.g, o = g.p.plane; let best = null; if (up) for (const s of this.shots) if (!s.lost && s.dist && (!best || s.dist < best.dist)) best = s; const p = best || (up && this.lock ? this.jets[this.wave % 2] : null); if (!p) { this.threat = null; this.beep = 0; return; }
-    const close = best ? clamp(1 - best.dist / T.back, 0, 1) : 0, soon = best && best.n < 2 && best.dist / Math.max(20, best.v - o.v) < T.cue, t = this.threat ||= {}; t.mode = best ? soon ? 'turn' : 'shot' : 'lock'; t.text = best ? soon ? 'Turn hard now' : `Missile ${Math.round(best.dist / 5) * 5} m` : 'Missile lock'; t.angle = wrap(Math.atan2(p.x - o.x, p.z - o.z) - g.viewYaw()); t.k = close;
+    const close = best ? clamp(1 - best.dist / T.back, 0, 1) : 0, soon = best && best.n < 2 && best.dist / Math.max(20, best.v - o.v) < T.cue, t = this.threat ||= {}; t.mode = best ? soon ? 'turn' : 'shot' : 'lock'; t.text = best ? soon ? 'Turn hard now' : `Missile ${U.near(best.dist)}` : 'Missile lock'; t.angle = wrap(Math.atan2(p.x - o.x, p.z - o.z) - g.viewYaw()); t.k = close;
     if ((this.beep = (this.beep || 0) - dt) < 0) { this.beep = best ? .3 - close * .23 : .42; g.sound.beep(best ? 1250 + close * 500 : 880, .045, .06); }
   }
   // What the cockpit has to say about it, for alarm.js: 0 nothing, 1 still broken, 2 just hit, or falling towards the ground

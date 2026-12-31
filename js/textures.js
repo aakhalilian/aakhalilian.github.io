@@ -138,19 +138,6 @@ export function shade() {
 export function streetNames(names) {
   const [c, g] = canvas(512, names.length * 96); names.forEach((n, i) => { const y = i * 96; g.fillStyle = '#f2f2ee'; g.fillRect(0, y, 512, 96); g.fillStyle = '#0b6b45'; g.fillRect(6, y + 6, 500, 84); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; fit(g, n, 470, 62); g.fillText(n, 256, y + 52); }); return tex(c, { repeat: false });
 }
-export function neonSign(text, color) {
-  const [c, g] = canvas(1024, 256);
-  g.fillStyle = '#0b0c12'; g.fillRect(0, 0, 1024, 256);
-  g.strokeStyle = color; g.lineWidth = 10; g.shadowColor = color; g.shadowBlur = 26;
-  g.beginPath(); g.roundRect(22, 22, 980, 212, 34); g.stroke();
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  // Long names go on two lines, and small letters get a thinner outline
-  const T = text.toUpperCase(), gaps = [...T.matchAll(/\s+/g)].map(m => m.index).sort((a, b) => Math.abs(a - T.length / 2) - Math.abs(b - T.length / 2)), rows = T.length > 20 && gaps.length ? [T.slice(0, gaps[0]), T.slice(gaps[0]).trim()] : [T], big = rows.length > 1 ? 88 : 150;
-  let size = big; for (const r of rows) { fit(g, r, 890, big); size = Math.min(size, +g.font.match(/([\d.]+)px/)[1]); } fit(g, '', 890, size); g.lineWidth = Math.min(4, size * .035);
-  g.fillStyle = '#fff'; rows.forEach((r, i) => { const y = rows.length > 1 ? 94 + i * 88 : 140; g.fillText(r, 512, y); g.strokeText(r, 512, y); });
-  return tex(c, { repeat: false });
-}
-
 export function hillLetter(ch) {
   const [c, g] = canvas(256, 384);
   g.clearRect(0, 0, 256, 384); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';

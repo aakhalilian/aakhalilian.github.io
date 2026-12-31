@@ -1,4 +1,5 @@
 // Costa Commit: streets, buildings, landmarks, props and everything you can crash into.
+import { shopRooms } from './shops.js';
 import * as THREE from '../lib/three.js';
 import * as T from './textures.js';
 import { weatherproof, surface } from './sky.js';
@@ -6,11 +7,13 @@ import * as N from './nature.js';
 import { Sea, WET_SAND } from './sea.js';
 import { split } from './sight.js';
 import * as S from './signs.js';
+import { Brands, boards, PARTS } from './brands.js';
 import { City, nightlife, inSquare } from './city.js';
 import { Streets } from './streets.js';
 import { Rim, onRim } from './rim.js';
 import { Lots } from './lots.js';
 import { Harbor } from './harbor.js';
+import { Slopes } from './slopes.js';
 import { gloss } from './boats.js';
 import { Estates } from './estates.js';
 import { Gardens } from './gardens.js';
@@ -99,7 +102,8 @@ const spot = (i, j, side) => {
   return { i, j, side, dx, dz, cx, cz, x: cx + dx * 29.8, z: cz + dz * 29.8, axis: dx ? 'z' : 'x', road: dx ? cx + dx * 36 : cz + dz * 36 };
 };
 export const PROJECT_SPOTS = [spot(4, 4, 'W'), spot(5, 2, 'S'), spot(2, 2, 'E'), spot(6, 5, 'W'), spot(1, 6, 'S'), spot(1, 0, 'S'), spot(0, 3, 'E'), spot(7, 1, 'W')];
-export const PLACE_SPOTS = [spot(3, 5, 'E'), spot(5, 6, 'S')];
+export const PLACE_SPOTS = [spot(3, 5, 'E')];
+const PLAIN = spot(5, 6, 'S'); // built like a stop, but without signs: any other building here would change the rest of the city
 
 /* ---------- geometry helpers ---------- */
 // After dark there is a room behind every window: a ceiling with lamps, a back wall and a floor, seen at the angle you look in. Offices light up by the floor and by the tenant, homes flat by flat.
@@ -219,7 +223,7 @@ export const STREETS = ['Fetch Ave', 'Main Ave', 'Branch Ave', 'Rebase Ave', 'Me
 export class World {
   constructor(scene, site, stops, lite) {
     this.lite = lite; this.spills = []; this.theatres = [];
-    this.scene = scene; this.site = site; this.stops = stops; this.col = new Colliders(); this.air = new Solids(this.col); this.r = T.rng(2024);
+    this.scene = scene; this.site = site; this.stops = stops; this.brands = new Brands(stops, lite); this.shots = []; this.col = new Colliders(); this.air = new Solids(this.col); this.r = T.rng(2024);
     this.signal = { ns: true, ew: false }; this.boxes = []; this.neon = []; this.lit = []; this.parked = []; this.footprints = []; this.knock = []; this.still = [];
     this.B = { roof: new Builder(), pave: new Builder(), mark: new Builder(), shop: new Builder(), signs: new Builder(), ads: new Builder(), nsR: new Builder(), nsG: new Builder(), ewR: new Builder(), ewG: new Builder(), names: new Builder(), wash: new Builder(), tube: new Builder(), tick: new Builder(), marq: new Builder() };
     this.styles = ['glass', 'grid', 'strip', 'brick', 'stucco', 'pier', 'chicago', 'dark', 'loft', 'deco'];
@@ -310,7 +314,7 @@ export class World {
     pave.walls(cx, -.05, cz, 56, KERB + .05, 56, '#a9a8a2', a => [0, 0, a * .125, .02]); for (const s of [-1, 1]) { pave.top(cx, KERB, cz + s * 26, 56, 4, '#b9b8b2'); pave.top(cx + s * 26, KERB, cz, 4, 48, '#b9b8b2'); } // nothing under the middle: from the air two sheets this close flicker
     const inner = { park: '#5f8a3c', heights: '#6f9445', port: '#7f8286', downtown: '#a7a49d', legacy: '#958f85', midtown: '#9c9990', beach: '#c9bd9f' }[zn];
     roof.top(cx, KERB + .01, cz, 48, 48, inner);
-    const stops = this.stops.filter(s => s.spot && s.spot.i === i && s.spot.j === j);
+    const stops = [...this.stops, { spot: PLAIN }].filter(s => s.spot && s.spot.i === i && s.spot.j === j);
     for (const [sd, dx, dz] of [['N', 0, -1], ['S', 0, 1], ['E', 1, 0], ['W', -1, 0]]) this.street(cx, cz, dx, dz, zn, stops.some(s => s.spot.side === sd), (i + j) % 2, i, j);
     if (stops.length) return this.landmark(cx, cz, zn, stops[0]);
     this['zone_' + zn](cx, cz, i, j);
@@ -366,22 +370,21 @@ export class World {
   landmark(cx, cz, zn, stop) {
     const { dx, dz, side } = stop.spot, h = { downtown: 46, midtown: 27, legacy: 21, heights: 17, beach: 17, port: 17 }[zn], style = { downtown: 'glass', midtown: 'strip', legacy: 'grid', heights: 'strip', beach: 'stucco', port: 'grid' }[zn];
     const w = dx ? 18 : 34, d = dx ? 34 : 18, x = cx + dx * 14, z = cz + dz * 14, top = this.tower(x, z, w, d, h, style, '#dfe3e8', { shop: true });
-    const mat = new THREE.MeshBasicMaterial({ map: T.neonSign(stop.name, stop.color) }); this.neon.push(mat);
-    // Two planes back to back, so the name reads correctly from either side
-    const sign = (w, sx, y, sz, facing, upright) => {
-      const g = new THREE.Group(), geo = new THREE.PlaneGeometry(w, w / 4); if (upright) geo.rotateZ(Math.PI / 2);
-      for (const s of [0, 1]) { const m = new THREE.Mesh(geo, mat); m.rotation.y = s * Math.PI; m.position.z = s ? -.06 : .06; g.add(m); }
-      g.position.set(sx, y, sz); g.rotation.y = facing; this.scene.add(g);
-    };
-    const facing = Math.atan2(dx, dz);
-    sign(20, x + dx * 9.35, 7.6, z + dz * 9.35, facing); sign(26, x + dx * 7, top + 5, z + dz * 7, facing); this.col.box(x + dx * 7, z + dz * 7, dx ? .4 : 26, dx ? 26 : .4, 8.2, top);
-    this.B.roof.box(x + dx * 6.6, top, z + dz * 6.6, dx ? .3 : 24, 2, dx ? 24 : .3, '#34373b');
-    for (const s of [-1, 1]) sign(8.5, x + dx * 10.4 + dz * s * 15, 10.5, z + dz * 10.4 + dx * s * 15, facing + Math.PI / 2, true);
-    const c = new THREE.Color(stop.color); this.B.roof.top(x + dx * 11.5, KERB + .03, z + dz * 11.5, dx ? 5 : 16, dx ? 16 : 5, '#' + c.clone().multiplyScalar(.55).getHexString());
+    if (stop.name) this.marquee(stop, x, z, top);
+    const c = new THREE.Color(stop.color || '#8d9299'); this.B.roof.top(x + dx * 11.5, KERB + .03, z + dz * 11.5, dx ? 5 : 16, dx ? 16 : 5, '#' + c.clone().multiplyScalar(.55).getHexString());
     if (inSquare(cx - 17, cz)) for (const e of [-4.4, 4.4]) this.screen(cx - 17, 6.4, cz + 14 + e, -1, 0, 6.8, 1); // its side wall faces Runtime Square
     // something modest behind it
     const bx = cx - dx * 14, bz = cz - dz * 14; if (zn !== 'heights') this.tower(bx, bz, dx ? 16 : 30, dx ? 30 : 16, h * .6, zn === 'downtown' ? 'grid' : 'brick', '#c9b8a4');
     else { this.planter(bx, bz, 1.15, 4.4); this.planter(bx + (dx ? 0 : 9), bz + (dx ? 9 : 0), .95); }
+  }
+
+  // The signs of a stop (brands.js): on the roof, above the door, two over the pavement and its picture on a big screen
+  marquee(stop, x, z, top) {
+    const { dx, dz } = stop.spot, face = Math.atan2(dx, dz), map = this.brands.sheet(stop), mat = new THREE.MeshBasicMaterial({ map, alphaTest: .5 }), tall = 26 * PARTS.roof[3] / PARTS.roof[2]; this.neon.push(mat);
+    this.scene.add(new THREE.Mesh(boards([['front', x + dx * 9.35, 7.6, z + dz * 9.35, 20, face], ['roof', x + dx * 7, top + 1 + tall / 2, z + dz * 7, 26, face], ...[-1, 1].map(s => ['blade', x + dx * 10.4 + dz * s * 15, 10.5, z + dz * 10.4 + dx * s * 15, 8.5, face + Math.PI / 2, true])]), mat));
+    this.col.box(x + dx * 7, z + dz * 7, dx ? .4 : 26, dx ? 26 : .4, 1 + tall, top); this.B.roof.box(x + dx * 6.6, top, z + dz * 6.6, dx ? .3 : 22, 2.4, dx ? 22 : .3, '#34373b');
+    const h = Math.min(9, top - 12.2); if (this.lite || !stop.banner || h < 4) return; const y = 10.9 + h / 2, shot = new THREE.MeshBasicMaterial({ map }); this.shots.push(shot);
+    this.B.roof.box(x + dx * 9.12, y - h / 2 - .25, z + dz * 9.12, dx ? .3 : h * 2 + .5, h + .5, dx ? h * 2 + .5 : .3, '#1c1e22'); this.scene.add(new THREE.Mesh(boards([['screen', x + dx * 9.3, y, z + dz * 9.3, h * 2, face, false, true]]), shot));
   }
 
   perimeter(cx, cz, f) { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) f(cx + a * 16, cz + b * 16, a, b); }
@@ -530,7 +533,7 @@ export class World {
     this.mat = { roof: std({ roughness: .88 }), boat: gloss(std({ roughness: .42, emissive: '#ffcf8a', emissiveIntensity: 0 })), pave: std({ roughness: .9, map: T.paving() }), mark: std({ roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
     this.dusk.push(this.mat.boat); this.airportPaint(std);
     for (const [i, s] of this.styles.entries()) { this.mat[s] = rooms(weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...T.facade(s, 40 + i, this.lite ? 512 : 1024), roughness: 1, metalness: s === 'glass' ? .25 : 0, emissive: '#fff', emissiveIntensity: 0 }), { key: HOMES.has(s) ? 'homes' : 'offices' }), HOMES.has(s)); this.lit.push(this.mat[s]); await breathe(); }
-    this.mat.shop = new THREE.MeshStandardMaterial({ ...S.frontAtlas(), roughness: .5, emissive: '#fff', emissiveIntensity: 0 }); this.lit.push(this.mat.shop); await breathe();
+    this.mat.shop = shopRooms(new THREE.MeshStandardMaterial({ ...S.frontAtlas(), roughness: .5, emissive: '#fff', emissiveIntensity: 0 })); this.lit.push(this.mat.shop); await breathe();
     this.mat.signs = new THREE.MeshBasicMaterial({ map: S.signAtlas() }); await breathe(); this.mat.ads = S.screenMaterial(S.adAtlas(this.lite), surface.uTime); await breathe(); this.mat.wash = new THREE.MeshBasicMaterial({ vertexColors: true, map: T.uplight(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); this.mat.wash.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n#ifdef USE_FOG\n gl_FragColor.rgb-=fogColor*fogFactor;\n#endif'); }; /* haze only dims this light, it must not add its own colour to it */ this.mat.tube = new THREE.MeshBasicMaterial({ vertexColors: true }); this.mat.tick = new THREE.MeshBasicMaterial({ map: S.ticker() }); this.mat.marq = new THREE.MeshBasicMaterial({ map: S.marquees() }); this.mat.names = new THREE.MeshStandardMaterial({ map: T.streetNames(STREETS), roughness: .5 }); this.neon.push(this.mat.signs);
     for (const [k, c] of [['nsR', '#ff2a1a'], ['nsG', '#22ff88'], ['ewR', '#ff2a1a'], ['ewG', '#22ff88']]) { this.mat[k] = new THREE.MeshBasicMaterial(); this.mat[k].userData.c = new THREE.Color(c); }
     this.B.roof.calmTops(); for (const k in this.B) { const m = this.B[k].mesh(this.mat[k], { cast: !['pave', 'mark', 'names', 'signs', 'wash', 'ads', 'tube', 'tick', 'marq', 'nsR', 'nsG', 'ewR', 'ewG'].includes(k) }); this.scene.add(...(this.B[k].i.length > 24000 ? split(m, this.bare ? 60 : PITCH * 2) : [m])); await breathe(); }
@@ -669,7 +672,7 @@ export class World {
 
     const L = sky.lights, wet = sky.wet;
     for (const m of this.lit) m.emissiveIntensity = L * .95; this.mat.shop.emissiveIntensity = .08 + L * .72;
-    for (const m of this.neon) m.color.setScalar(.85 + L * .8); this.mat.ads.color.setScalar(.92 + L * .4); this.mat.tube.color.setScalar(.55 + L * 2.1); this.mat.tick.color.setScalar(1 + L); this.mat.marq.color.setScalar(.8 + L * .55); this.mat.tick.map.offset.x = time * .022 % 1;
+    for (const m of this.neon) m.color.setScalar(.9 + L * .4); for (const m of this.shots) m.color.setScalar(.9 + L * .15); this.mat.ads.color.setScalar(.92 + L * .4); this.mat.tube.color.setScalar(.55 + L * 2.1); this.mat.tick.color.setScalar(1 + L); this.mat.marq.color.setScalar(.8 + L * .55); this.mat.tick.map.offset.x = time * .022 % 1;
     this.spillMat.opacity = L * (.2 + wet * .14); this.spill.visible = L > .03; this.beamMat.opacity = sky.night * .07 * (1 - sky.now.cloud * .3); this.beams.forEach((b, i) => { b.visible = sky.night > .4; b.rotation.set(.38 + Math.sin(time * .17 + i * 2) * .2, time * (i ? -.13 : .16) + i * 2, 0); });
     if (this.beam) { this.beam.visible = L > .2; this.beam.rotation.y = time * .55; this.beamMat2.opacity = L * .1; } for (const m of this.dusk) m.emissiveIntensity = L * .7; for (const m of this.hillMat) m.emissiveIntensity = sky.night * .85;
     this.mat.wash.opacity = L * .8; this.mat.wash.visible = L > .03; this.lampMat.opacity = L; this.lampMat.visible = L > .03; this.poolMat.opacity = L * (.17 - wet * .06); this.pools.visible = L > .03; this.coneMat.uniforms.uK.value = L * (this.haze ?? 1) * (.07 + .2 * Math.min(1, sky.now.fog / .006)); this.cones.visible = L > .03 && this.haze !== 0;
@@ -681,4 +684,4 @@ export class World {
     const set = (m, on) => this.mat[m].color.copy(this.mat[m].userData.c).multiplyScalar(on ? 1.5 + L * 1.6 : .1); set('nsG', ns); set('nsR', !ns); set('ewG', ew); set('ewR', !ew);
   }
 }
-Object.assign(World.prototype, City, Rim, Streets, Lots, Gardens, Harbor, Estates, Plaza, Airport, { Builder });
+Object.assign(World.prototype, City, Rim, Streets, Lots, Gardens, Slopes, Harbor, Estates, Plaza, Airport, { Builder });

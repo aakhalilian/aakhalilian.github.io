@@ -1,6 +1,6 @@
 // What kind of machine is this, and which graphics should it start with? Only guesses from what the browser is willing to tell; pace.js then measures.
 // Nothing here draws, and nothing is stored or sent anywhere. Missing answers are fine: they count neither for nor against.
-import { LEVELS, LOOK } from './tuning.js';
+import { LEVELS, LOOK, KNOBS, KNOB } from './tuning.js';
 
 const SOFT = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/i;
 const STRONG = /\bRTX\b|TITAN|Quadro P[2-6]\d{3}|GTX (9[78]0|10[678]0|16[56]0)|Radeon.* RX (Vega|[5-9]\d{3}|[45][78]0)|Radeon Pro (5[3-9]|Vega|W)|Arc.* (A[57]|B5)\d\d\b|Apple M\d|Adreno.* (7[4-9]\d|8\d\d)\b|Immortalis|Mali-G(71[05]|720|9\d\d)|Xclipse 9[2-9]\d/i;
@@ -30,15 +30,21 @@ export function judge(s) {
 
 // lite: smaller crowds and less traffic. That is settled while the city is built and can't be changed later, so touch screens always get it
 // Everything the game wants to know about graphics, in one place. Game keeps it as game.gfx
-// saved: what the player picked on an earlier visit, 'max', 'medium' or 'fast'. forced: ?q= in the address, for testing
-export function plan(s, saved, forced = null) {
-  const { tier, why, gpu: g } = judge(s), best = s.half ? 0 : 2, fast = tier === 'low' && (g === 'software' || s.caveat) ? 3 : 2, id = ['max', 'medium', 'fast'].indexOf(saved), mine = id >= 0;
+// saved: what the player picked on an earlier visit, 'high', 'medium', 'fast' or 'custom'. tune: their own settings, if they ever made any. forced: ?q= in the address, for testing
+export function plan(s, saved, forced = null, tune = null) {
+  const { tier, why, gpu: g } = judge(s), best = s.half ? 0 : 2, fast = tier === 'low' && (g === 'software' || s.caveat) ? 3 : 2, kept = checked(tune), own = saved === 'custom' && !!kept, id = own ? Math.min(kept.level, 2) : ['high', 'medium', 'fast'].indexOf(saved === 'max' ? 'high' : saved) /* it used to be called max */, mine = id >= 0;
   const level = forced ?? (mine ? id === 2 ? fast : Math.max(id, best) : { high: 0, medium: 1, low: fast }[tier]);
-  return settle({ tier, why, best, fast, phone: s.mobile || s.touch, manual: mine, forced: forced !== null, smooth: g !== 'software', lite: tier === 'low' || s.touch, scale: 1 }, level);
+  return settle({ kept, mine: own && forced === null ? kept.set : null, pick: mine ? own ? 'custom' : LEVELS[id].id : undefined, tier, why, best, fast, phone: s.mobile || s.touch, manual: mine, forced: forced !== null, smooth: g !== 'software', lite: tier === 'low' || s.touch, scale: 1 }, level);
 }
-// Fill in what belongs to a level: 0 Max, 1 Medium, 2 Fast, 3 Fast without shadows
+// What the settings are on a level, on this machine
+export const standard = (cfg, level) => { const L = LEVELS[level], v = Object.fromEntries(KNOBS.map(k => [k.id, k.at[level]])); v.fps = L.limit || (cfg.phone ? L.fps : 0); if (v.shadows && cfg.lite) v.shadows = 1; return v; };
+// Settings from an earlier visit may be from an older version of the game: only keep what still exists
+const checked = t => { if (!t || !t.set || !(t.level >= 0 && t.level <= 3)) return null; const set = {}; for (const k of KNOBS) if (k.of.some(o => o[0] === t.set[k.id])) set[k.id] = t.set[k.id]; return { level: t.level | 0, set }; };
+// Fill in what belongs to a level: 0 High, 1 Medium, 2 Fast, 3 Fast without shadows. cfg.mine: the player's own settings on top of it, or null
 export function settle(cfg, level) {
-  const L = LEVELS[level]; return Object.assign(cfg, { level, preset: L.id, fps: L.fps, limit: L.limit || (cfg.phone ? L.fps : 0), side: L.side, dpr: cfg.phone ? L.phone : L.dpr, floor: L.floor, effects: { rays: level === 0, paint: level < 2, shadows: L.shadows, blades: L.blades, flowers: L.flowers, ...Object.fromEntries(Object.keys(LOOK).map(k => [k, LOOK[k][level]])) } });
+  const L = LEVELS[level], own = cfg.mine, v = { ...standard(cfg, level), ...own }, look = Object.fromEntries(Object.keys(LOOK).map(k => [k, LOOK[k][level]])); if (cfg.best > 0) for (const k of KNOBS) if (k.pipe) v[k.id] = k.at[3];
+  const pipe = !!(v.rays || v.paint || v.ao || v.light); if (own) for (const k of ['grade', 'haze', 'shafts', 'glow']) look[k] = v.light ? look[k] || LOOK[k][1] : 0; const [wet, blocks] = KNOB.rays[v.rays], [blades, flowers] = KNOB.grass[v.grass];
+  return Object.assign(cfg, { level, set: v, preset: own ? 'custom' : L.id, fps: own ? Math.min(60, v.fps || 60) : L.fps, limit: v.fps, size: v.size, side: L.side, dpr: cfg.phone ? L.phone : L.dpr, floor: L.floor, effects: { pipe, rays: v.rays, paint: v.paint, ao: v.ao, light: v.light, smooth: v.smooth, wet, blocks, shadows: KNOB.shadows[v.shadows], shops: v.shops, blades, flowers, view: v.view, ...look } });
 }
 // Pixels to draw for each pixel of the page
-export function density(cfg, w, h, screen = 1) { let d = Math.min(screen || 1, cfg.dpr); if (cfg.side) d = Math.min(d, cfg.side / Math.max(w, h, 1)); return d * cfg.scale; }
+export function density(cfg, w, h, screen = 1) { const long = Math.max(w, h, 1); if (cfg.size) return Math.min((screen || 1) * cfg.size, KNOB.most / long); let d = Math.min(screen || 1, cfg.dpr); if (cfg.side) d = Math.min(d, cfg.side / long); return d * cfg.scale; }

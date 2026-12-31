@@ -5,8 +5,9 @@ import { Sky, WEATHER } from './sky.js';
 import { Vehicle, Traffic, Fleet, Lot, collideCars, initBeams, outOfBounds, materials } from './vehicles.js';
 import { Cracks } from './cracks.js';
 import { Pipeline, rehearse, kinds } from './render.js';
+import { openShops } from './shops.js';
 import { Mirror } from './plaza.js';
-import { settle, density } from './device.js';
+import { settle, standard, density } from './device.js';
 import { Pace } from './pace.js';
 import { model, TYPES } from './models.js';
 import { hillHeight, trackX, plainCrown } from './nature.js';
@@ -35,7 +36,7 @@ import { Beach } from './beach.js';
 import { Corner } from './corner.js';
 import { inSquare } from './city.js';
 import { Sight } from './sight.js';
-import { WINGS, BEACH, LOOK, LEVELS, CRAFT } from './tuning.js';
+import { WINGS, BEACH, LEVELS, CRAFT } from './tuning.js';
 
 const breathe = () => new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); }); // let the page answer clicks and draw itself before going on
 const V3 = THREE.Vector3, clamp = THREE.MathUtils.clamp, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -57,30 +58,33 @@ const RACE = [[6, 7], [4, 7], [2, 7], [1, 7], [1, 5], [1, 3], [3, 3], [4, 3], [4
 
 export class Game {
   constructor(canvas, about) { this.canvas = canvas; this.about = about; }
+  // One step of the building is done: count it, and let the page breathe
+  step(stage, of) { this.about.progress?.(stage, of); return breathe(); }
   async build() {
     const canvas = this.canvas, { site, projects, places, calm, touch, gfx, save, at, on } = this.about, { lite } = gfx; this.at = at; canvas.style.visibility = 'hidden'; this.redraw = 2; this.gfx = gfx; this.pace = new Pace(gfx); this.want = null;
     this.on = on; this.touchy = touch; this.calm = calm; this.save = save; this.started = false; this.paused = false; this.time = 0; this.keys = new Set(); this.touch = { x: 0, y: 0 };
     this.stops = [...projects.map((p, i) => ({ ...p, kind: 'project', spot: PROJECT_SPOTS[i] })), ...places.map((p, i) => ({ ...p, kind: 'place', spot: PLACE_SPOTS[i] }))].filter(s => s.spot);
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: gfx.smooth, powerPreference: 'high-performance' });
     { const gl = r.getContext(), x = gl.getExtension('EXT_polygon_offset_clamp'); if (x) gl.polygonOffset = (f, u) => x.polygonOffsetClampEXT(f, u, Math.sign(f) * 1e-5); } // paint on a road is pulled a little towards you. Seen from the side that pull would grow until it shows through walls, so it gets a limit
+    canvas.addEventListener('webglcontextlost', () => { if (!gfx.mine) return; gfx.mine = null; gfx.pick = 'fast'; if (this.tips) { this.persist(); this.remember(); } else on.save({ ...save, look: 'fast' }); /* still being built */ setTimeout(() => location.reload(), 600); }); // your own settings were more than the graphics card could take: start again on Fast
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 1, .3, 3000);
-    this.sky = new Sky(this.scene, r, { calm, lite }); this.sky.slow = true; await breathe(); for (const t in TYPES) for (const lo of [0, 1, 2]) { model(t, lo); await breathe(); }
-    this.world = new World(this.scene, site, this.stops, lite); this.world.bare = gfx.fast === 3; /* drawn by the processor: small pieces, so less is sent that turns out to be out of view */ await this.world.build(breathe); this.sight = this.world.sight = new Sight(); this.world.still.forEach(m => this.sight.keep(m, 1)); /* trees sway a little */ this.sound = new Sound({ lite: touch, say: m => on.toast(m) }); this.sky.onThunder = d => this.sound.thunder(d);
+    this.sky = new Sky(this.scene, r, { calm, lite }); this.sky.slow = true; await breathe(); for (const t in TYPES) for (const lo of [0, 1, 2]) { model(t, lo); await this.step('cars', Object.keys(TYPES).length * 3); }
+    this.world = new World(this.scene, site, this.stops, lite); this.world.bare = gfx.fast === 3; /* drawn by the processor: small pieces, so less is sent that turns out to be out of view */ await this.world.build(() => this.step('city')); this.sight = this.world.sight = new Sight(); this.world.still.forEach(m => this.sight.keep(m, 1)); /* trees sway a little */ this.sound = new Sound({ lite: touch, say: m => on.toast(m) }); this.sky.onThunder = d => this.sound.thunder(d);
     initBeams(glow([[0, .9], [.5, .35], [1, 0]]), shade());
-    this.traffic = new Traffic(this.scene, lite ? 40 : 110); await breathe(); this.crowd = new Crowd(this.scene, lite ? 30 : 84, BEACH.people + 230); this.walker = new Walker(this.scene); this.makeParked(); this.fleet = new Fleet(this.scene); this.fleet.batch('coupe', 0, true); /* so the damage shaders are ready before the first crash */
+    this.traffic = new Traffic(this.scene, lite ? 40 : 110); await this.step('people'); this.crowd = new Crowd(this.scene, lite ? 30 : 84, BEACH.people + 230); this.walker = new Walker(this.scene); this.makeParked(); this.fleet = new Fleet(this.scene); this.fleet.batch('coupe', 0, true); /* so the damage shaders are ready before the first crash */
 
     this.car = new Vehicle(this.scene, new Set(save.coins).size >= COINS.length ? 'bugmobile' : 'coupe', 2.6, 222, Math.PI, new Set(save.coins).size >= COINS.length ? undefined : '#e8a51c'); this.car.mode = 'player';
     this.home = this.car; this.helm = new Helm(this); this.wings = new Wings(this); this.fall = new Fall(this); this.raptors = new Raptors(this); this.afloat = this.crowd.afloat = new Afloat(this); this.airfield = this.crowd.airfield = new Airfield(this); this.police = new Police(this, touch); this.talk = new Talk(this, document.getElementById('talk')); this.talk.on = () => canvas.focus(); this.crowd.onScare = () => this.police.minor(); this.bodies = new Bodies(this); this.crowd.movers = this.bodies.movers; this.crowd.col = this.world.col; this.crowd.fx = { land: (x, y, z) => { const d = Math.hypot(x - this.p.x, z - this.p.z); if (d < 45) for (let i = 0; i < 4; i++) this.puff(x + (Math.random() - .5) * .8, y + .06, z + (Math.random() - .5) * .8, 9); if (d < 26) { this.sound.burst(.16 / (1 + (d / 7) ** 2), 190, .16); this.sound.burst(.05 / (1 + (d / 7) ** 2), 1300, .22); } } }; /* somebody lands on the pavement: a little dust, a thud and the rub of clothes */ this.traffic.seen = this.crowd.seen = (x, z, far) => this.inView(x, z, far); this.street = new Street(this); this.things = new Things(this); for (const c of this.world.camps) for (const s of c.spots) if (s.lounger) s.thing = this.things.list.find(t => t.kind === 'lounger' && Math.hypot(t.x - s.x, t.z - s.z) < .3); this.beach = this.crowd.beach = new Beach(this, lite); this.corner = this.crowd.corner = new Corner(this, lite); this.played = 0; this.vehicles = [this.car, ...this.parked, ...this.traffic.cars, ...this.police.units];
-    await breathe(); this.p = { car: this.car, x: 2.6, y: 0, z: 222, h: Math.PI }; this.look = { yaw: 0, pitch: 0, idle: 9 }; this.camMode = 0; this.shake = 0; this.kick = new V3(); this.lean = new V3(); this.cracks = new Cracks(calm); this.blend = 0;
+    await this.step('people'); this.p = { car: this.car, x: 2.6, y: 0, z: 222, h: Math.PI }; this.look = { yaw: 0, pitch: 0, idle: 9 }; this.camMode = 0; this.shake = 0; this.kick = new V3(); this.lean = new V3(); this.cracks = new Cracks(calm); this.blend = 0;
     this.camPos = new V3(); this.camAt = new V3(); this.makeLights(); this.makeMarkers(); this.makeFx();
-    this.found = new Set(save.found); this.coins = new Set(save.coins); this.best = save.best || 0; this.markers.forEach(m => this.paintMarker(m)); this.coinMeshes.forEach((m, i) => m.visible = !this.coins.has(i)); this.gold = save.gold ?? this.coins.size >= GOLD; if (this.gold && this.home.type === 'coupe') { this.home.boost = 1.18; this.home.color.set('#ffcf40').multiplyScalar(1.25); }
+    this.found = new Set((save.found || []).filter(k => this.stops.some(s => s.slug === k))); /* stops come and go */ this.coins = new Set(save.coins); this.best = save.best || 0; this.markers.forEach(m => this.paintMarker(m)); this.coinMeshes.forEach((m, i) => m.visible = !this.coins.has(i)); this.gold = save.gold ?? this.coins.size >= GOLD; if (this.gold && this.home.type === 'coupe') { this.home.boost = 1.18; this.home.color.set('#ffcf40').multiplyScalar(1.25); }
     this.supers = this.world.garages.filter(d => d.rare).map(d => ({ type: d.car, name: TYPES[d.car].name, color: d.color, x: d.x, z: d.z, home: d.home })); this.driven = new Set((save.driven || []).filter(t => this.supers.some(s => s.type === t))); // the four super cars, and which of them you have driven
     this.door = new Door(this); this.tips = new Tips(this, document.getElementById('tip'), save.tips); this.bindInput(canvas);
     addEventListener('resize', () => this.resize()); if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(canvas); /* also turning a phone, and toolbars that come and go */ document.addEventListener('visibilitychange', () => { this.redraw = 2; this.pace.rest(1); if (document.hidden) this.remember(); }); addEventListener('pagehide', () => this.remember()); this.resize(); this.last = performance.now();
   }
   // Shaders compile in the background, so the page never freezes while the city is being built.
-  async ready() { this.sky.update(0, new V3()); this.updateLights(); this.camera(0); this.fleet.draw(this.vehicles, this.lot, this.cam.position, this.sight); /* so every kind of car is there to get ready */ const q = this.gfx.level; if (this.gfx.fast === 3) this.scene.traverse(o => { const m = o.material; for (const k in m || {}) if (m[k]?.isTexture) m[k].anisotropy = 1; }); /* costly without a graphics chip */ await this.setQuality(Math.max(q, 2)); await rehearse(this.renderer, this.scene, this.cam, null, breathe); this.last = performance.now(); this.frame(this.last); await breathe(); this.canvas.style.visibility = ''; this.renderer.setAnimationLoop(t => this.frame(t)); this.pace.reset(); if (q < 2) this.setQuality(this.want ?? q).catch(e => console.warn('Staying on fast graphics', e)); } // the plain picture shows at once, the painted one takes over when it is ready
+  async ready() { await this.step('people'); this.sky.update(0, new V3()); this.updateLights(); this.camera(0); this.fleet.draw(this.vehicles, this.lot, this.cam.position, this.sight); /* so every kind of car is there to get ready */ const q = this.gfx.level, mine = this.gfx.mine; this.gfx.mine = null; if (this.gfx.fast === 3) this.scene.traverse(o => { const m = o.material; for (const k in m || {}) if (m[k]?.isTexture) m[k].anisotropy = 1; }); /* costly without a graphics chip */ await this.setQuality(Math.max(q, 2), this.about.progress); await rehearse(this.renderer, this.scene, this.cam, null, of => this.step('trial', of)); this.last = performance.now(); this.frame(this.last); await breathe(); this.canvas.style.visibility = ''; this.renderer.setAnimationLoop(t => this.frame(t)); this.pace.reset(); this.gfx.mine = mine; if (q < 2 || mine) this.setQuality(this.want ?? q).catch(e => console.warn('Staying on fast graphics', e)); } // the plain picture shows at once, the painted one takes over when it is ready
 
   makeParked() {
     // One of each of the unusual ones, lined up near the start so they are easy to find
@@ -162,7 +166,7 @@ export class Game {
       if (v.state === 'ok' || v.state === 'worn' || v.mode === 'off' || Math.abs(v.x - this.p.x) > 80 || Math.abs(v.z - this.p.z) > 80) continue; const f = v.t.bike ? 0 : v.t.L * .36, x = v.x + Math.sin(v.h) * f, z = v.z + Math.cos(v.h) * f, y = v.y + (v.t.bike ? .5 : v.t.belt || 1.4);
       if (Math.random() < dt * { severe: 5, failing: 15, dead: 4 }[v.state]) this.puff(x, y, z, v.state === 'severe' ? 0 : 5); if (v.state === 'failing' && Math.random() < dt * 5) for (let i = 0; i < 4; i++) this.puff(x, y, z, 1);
     }
-    const rate = LOOK.spray[this.q ?? 2] * Math.max(0, this.sky.wet - .3); if (rate > 0) for (const v of this.vehicles) { // tyres on a wet road
+    const rate = this.gfx.effects.spray * Math.max(0, this.sky.wet - .3); if (rate > 0) for (const v of this.vehicles) { // tyres on a wet road
       if (v.mode === 'off' || v.mode === 'parked' || v.air || !v.root.visible || Math.abs(v.x - this.camPos.x) > 45 || Math.abs(v.z - this.camPos.z) > 45) continue; const sp = v.mode === 'lane' ? v.v : v.speed; if (!(sp > 6)) continue;
       const s = Math.sin(v.h), k = Math.cos(v.h); for (let n = dt * Math.min(sp, 30) * (v === this.p.car ? 14 : 6) * rate; n > Math.random(); n--) { const o = v.t.bike ? 0 : (v.t.W / 2 - .15) * (Math.random() < .5 ? -1 : 1), b = v.t.wb[0] - .3; this.puff(v.x + s * b + k * o, v.y + .15, v.z + k * b - s * o, 8); const d = this.pd[this.pi]; d.vx += s * sp * .35; d.vz += k * sp * .35; d.vy += sp * .03; }
     }
@@ -296,7 +300,7 @@ export class Game {
     m.dismissed = true; const first = !this.found.has(m.stop.slug); this.found.add(m.stop.slug); this.paintMarker(m); if (first) { this.sound.chime(); this.persist(); } this.on.stop(m.stop.slug, first, this.progress());
   }
   progress() { const all = this.stops.filter(s => s.kind === 'project'); return { found: all.filter(s => this.found.has(s.slug)).length, total: all.length, coins: this.coins.size, of: COINS.length, best: this.best }; }
-  persist() { this.on.save({ found: [...this.found], coins: [...this.coins], driven: [...this.driven], gold: !!this.gold, best: this.best, tips: [...this.tips.seen], wins: this.save.wins || 0, react: this.save.react || 0, look: this.gfx.manual ? this.gfx.pick || this.save.look : undefined }); }
+  persist() { this.on.save({ found: [...this.found], coins: [...this.coins], driven: [...this.driven], gold: !!this.gold, best: this.best, tips: [...this.tips.seen], wins: this.save.wins || 0, react: this.save.react || 0, look: this.gfx.manual ? this.gfx.pick || this.save.look : undefined, tune: this.gfx.kept || undefined, meter: !!this.gfx.meter }); /* tune: your own graphics settings, meter: whether the frame rate is shown */ }
   startRace() { if (!this.p.car) return this.on.toast('You need wheels for this one'); this.race = { n: 0, t: 0, gates: RACE }; this.gate.g.visible = true; this.sound.chime(); this.on.toast('Hotfix Run: hit every gate'); this.setGate(); }
   setGate() { const g = this.race.gates[this.race.n]; this.gate.g.position.set(g.x, 0, g.z); }
   endRace(msg) { const R = this.race; this.race = null; if (R?.rival) this.street.leave(R.rival); this.gate.g.visible = false; this.on.toast(msg); }
@@ -375,7 +379,7 @@ export class Game {
     }
     const hp = this.walker.phones, ride = this.p.car; hp.visible = !!this.sound.phones && (!ride || !!ride.t.quiet);
     this.sound.frame(this.started ? this.p.car || this.p.boat || this.p.plane || (this.fall.on ? this.fall : null) : null, this.p.car?.slip || 0, this.sky, this.paused || !this.started, this.police.siren(), this.raptors.roar(), this.raptors.hurt(), this.raptors.heard()); this.sound.air?.frame(this.fall, this.paused || !this.started, this.sound.phones); this.sound.street?.frame(this, dt, this.paused || !this.started, this.sound.phones);
-    if (this.paused && this.redraw-- <= 0) return; // nothing moves behind a list or a dialog, so the last picture can stay up
+    if (this.paused && !this.live && this.redraw-- <= 0) return; this.drawn = (this.drawn || 0) + 1; /* live: the graphics panel is open, so you see what a setting does and what it costs */ // nothing moves behind a list or a dialog, so the last picture can stay up
     if (this.view) { /* from up high you see further, on the fastest setting too */ const far = this.view * (1 + 1.2 * Math.min(1, Math.max(0, this.away && !this.p.boat ? (this.camPos.y - 12) / 50 : 0))), c = this.cam; if (Math.abs(far - c.far) > .5) { c.far += (far - c.far) * .06; if (Math.abs(far - c.far) < 1) c.far = far; this.sky.thick = 1.7 / c.far; c.updateProjectionMatrix(); } } this.sky.follow(this.cam, this.renderer.getPixelRatio()); const look = this.camAt.clone().sub(this.camPos).setY(0).normalize(); this.p.look = this.started ? { x: look.x, z: look.z } : null; if ((this.tick = (this.tick || 0) + 1) % 30 === 1) this.traffic.crowd(this.sky.hours, this.sky.now.dim, this.p); this.sight.look(this.cam, this.sky.sun.position, this.sky.sun.castShadow); this.sight.cull(); this.fleet.draw(this.vehicles, this.lot, this.cam.position, this.sight); this.world.meadow.update(look.clone().multiplyScalar(30).add(this.camPos), this.sight); const ex = (.86 + this.sky.night * .34) * (1 + (1 - this.sky.now.dim) * (1 - this.sky.night) * .9); this.renderer.toneMappingExposure = ex; (this.mirror ||= new Mirror(this)).frame(dt); if (this.pipe) this.pipe.render(dt, ex); else this.renderer.render(this.scene, this.cam); this.cracks.frame(dt, this.renderer);
   }
   updateLights() {
@@ -414,20 +418,28 @@ export class Game {
   }
 
   /* ---------- quality ---------- */
-  // 0 traced rays and paint, 1 paint only, 2 plain, 3 plain without shadows. What belongs to each is in tuning.js, what this machine gets in device.js
-  async setQuality(q) {
-    if (this.switching) { this.want = q; return; } this.switching = true; this.aim = q; this.want = null; try {
-    const r = this.renderer, m = this.world.meadow, L = LEVELS[q], pipe = q < 2 ? new Pipeline(r, this.scene, this.cam, this.sky, this.world.boxes, q) : null;
-    const jobs = [], sun = this.sky.sun, near = !!pipe && !!this.pipe; /* Max and Medium draw the city with the same shaders, so nothing has to be loaded again */
-    if (!near) for (const o of kinds(this.scene)) { const was = sun.castShadow, old = r.getRenderTarget(), kids = o.children; o.children = []; r.setRenderTarget(pipe ? pipe.gb : null); r.shadowMap.enabled = sun.castShadow = L.shadows; /* as the new level will have them */ jobs.push(r.compileAsync(o, this.cam, this.scene)); r.shadowMap.enabled = sun.castShadow = was; r.setRenderTarget(old); o.children = kids; await breathe(); }
-    if (pipe) jobs.push(...pipe.compile()); r.setRenderTarget(null); await Promise.all(jobs); if (pipe) { const s = r.getDrawingBufferSize(new THREE.Vector2()); pipe.setSize(s.x, s.y); await pipe.warm(near); } this.q = q; settle(this.gfx, q); this.world.haze = LOOK.lamps[q]; this.sky.ripples = LOOK.ripples[q]; r.shadowMap.enabled = L.shadows; this.sky.sun.castShadow = L.shadows; m.thin(L.blades, L.flowers); this.view = L.view; this.cam.far = L.view || 3000; this.sky.thick = L.view ? 1.7 / L.view : 0; { const w = this.world, k = !!L.simple; if (k !== !!w.plain) { w.plain = k; w.rich ||= w.crown.geometry; w.crown.geometry = k ? w.poor ||= plainCrown() : w.rich; } }
-    this.pipe?.dispose(); this.pipe = pipe; this.resize(); this.pace.rest(1.5);
-    } finally { this.switching = false; this.aim = this.q; } const w = this.want; this.want = null; if (w !== null && w !== this.q) return this.setQuality(w); // chosen while this one was still loading
+  // q: 0 High, 1 Medium, 2 Fast, 3 Fast without shadows, with gfx.mine, your own settings, on top. What belongs to each is in tuning.js, what this machine gets in device.js
+  async setQuality(q, tell) {
+    if (this.switching) { this.want = q; return; } this.switching = true; this.aim = q; this.want = null; const g = this.gfx, mine = g.mine; try {
+    const r = this.renderer, m = this.world.meadow, L = LEVELS[q], E = settle({ ...g }, q).effects, sun = this.sky.sun, dark = !!E.shadows, keep = !!this.pipe && E.pipe && this.pipe.key === Pipeline.key(E), pipe = keep ? this.pipe : E.pipe ? new Pipeline(r, this.scene, this.cam, this.sky, this.world.boxes, E) : null;
+    const jobs = [], all = tell && kinds(this.scene).length * 2, one = () => tell?.('paint', all), near = this.q !== undefined && !!pipe === !!this.pipe && sun.castShadow === dark; /* the city is drawn with the same shaders as now, so nothing has to be loaded again */
+    if (!near) for (const o of kinds(this.scene)) { const was = sun.castShadow, old = r.getRenderTarget(), kids = o.children; o.children = []; r.setRenderTarget(pipe ? pipe.gb : null); r.shadowMap.enabled = sun.castShadow = dark; /* as the new level will have them */ { const job = r.compileAsync(o, this.cam, this.scene); jobs.push(job); if (tell) job.then(one, () => {}); } r.shadowMap.enabled = sun.castShadow = was; r.setRenderTarget(old); o.children = kids; one(); await breathe(); }
+    if (pipe && !keep) jobs.push(...pipe.compile()); r.setRenderTarget(null); await Promise.all(jobs); if (pipe && !keep) { const s = r.getDrawingBufferSize(new THREE.Vector2()); pipe.setSize(s.x, s.y); await pipe.warm(near); } this.q = q; { const now = g.mine; g.mine = mine; settle(g, q); g.mine = now; } this.world.haze = E.lamps; openShops(E.shops); this.sky.ripples = E.ripples; r.shadowMap.enabled = sun.castShadow = dark; this.sky.sharp(E.shadows); m.thin(E.blades, E.flowers); this.view = E.view; this.cam.far = E.view || 3000; this.sky.thick = E.view ? 1.7 / E.view : 0; { const w = this.world, k = !!L.simple; if (k !== !!w.plain) { w.plain = k; w.rich ||= w.crown.geometry; w.crown.geometry = k ? w.poor ||= plainCrown() : w.rich; } }
+    if (!keep) this.pipe?.dispose(); this.pipe = pipe; this.resize(); this.pace.rest(1.5); if (this.paused && this.time) { this.sky.update(0, this.started ? this.p : this.camAt.clone().setY(0)); this.world.update(0, this.sky, this.time); } /* the city stands still behind the panel, but its light follows the settings */
+    } finally { this.switching = false; this.aim = this.q; } const w = this.want; this.want = null; if (w !== null && (w !== this.q || g.mine !== mine)) return this.setQuality(w); // chosen while this one was still loading
   }
-  // Your own choice. It is kept for the next visit, and from now on only the sharpness of the picture may still change by itself
+  // Your own choice, kept for the next visit. From now on only the sharpness of the picture may still change by itself, and not even that once you have set it
+  pick(q, id) { const g = this.gfx; g.manual = true; g.forced = false; g.pick = id; g.scale = 1; this.persist(); this.pace.reset(); return this.setQuality(q).catch(e => console.warn('Could not change the graphics', e)); }
+  // One of the three levels: 0 High, 1 Medium, 2 Fast. Your own settings are put away, not thrown away
+  preset(q) { const g = this.gfx; q = Math.max(g.best, q); g.mine = null; return this.pick(q === 2 ? g.fast : q, LEVELS[q].id); }
+  // Change one setting, starting from what is on now
+  tune(id, value) { const g = this.gfx, q = this.want ?? this.aim; g.mine = { ...(g.mine || standard(g, q)), [id]: value }; g.kept = { level: q, set: g.mine }; return this.pick(q, 'custom'); }
+  // Back to the settings you made before
+  custom() { const g = this.gfx; if (!g.kept) return; g.mine = g.kept.set; return this.pick(g.kept.level, 'custom'); }
+  // G: Fast, Medium, High, and round again
   cycleQuality() {
-    const g = this.gfx, now = this.want ?? this.aim, q = Math.max(g.best, (Math.min(now, 2) + 1) % 3), id = LEVELS[q].id; g.manual = true; g.forced = false; g.pick = id; g.scale = 1; this.persist(); this.pace.reset(); this.setQuality(q === 2 ? g.fast : q).catch(e => console.warn('Could not change the graphics', e));
-    return g.best === 2 ? 'Graphics: fast. This browser has nothing more' : ['Graphics: ray traced', 'Graphics: painted', 'Graphics: fast'][q];
+    const g = this.gfx, own = !!g.mine, now = Math.min(this.want ?? this.aim, 2), q = now <= g.best ? 2 : now - 1; this.preset(q);
+    return g.best === 2 ? 'Graphics: Fast. This browser has nothing more' : `Graphics: ${LEVELS[q].name}${own ? '. Your own settings are still behind the gear' : ''}`;
   }
   // The page decides how big the picture is shown, gfx how many pixels are drawn for it. The buttons and signs on top are part of the page, so they stay sharp
   resize() {

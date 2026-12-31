@@ -8,18 +8,20 @@
 <meta name="theme-color" content="#14181b">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2300694e'/><rect x='2.5' y='2.5' width='27' height='27' rx='5' fill='none' stroke='white' stroke-width='1.6'/><path d='M16 7v18M9 14l7-7 7 7' fill='none' stroke='white' stroke-width='3.6'/></svg>">
 <link rel="preload" href="lib/overpass.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="img/cover.webp" as="image" type="image/webp">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-view="title">
 
 <canvas id="view" aria-label="The city of Costa Commit, a 3D driving game" tabindex="-1"></canvas>
+<div id="cover" aria-hidden="true"></div>
 <div id="fade" aria-hidden="true"></div>
 
 <main id="title">
   <h1 data-site="name">aakhalilian</h1>
   <p class="lede">My projects are parked around a small city. Drive to them, or read them as a list.</p>
   <div class="actions">
-    <button id="play" class="btn primary" disabled>Building the city…</button>
+    <button id="play" class="btn primary building" disabled><i class="spin" aria-hidden="true"></i>Building the city… <span id="built">0%</span></button>
     <button id="show-list" class="btn">Just show me the list</button>
   </div>
   <p class="hint keys-only"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to drive, <kbd>F</kbd> to get out, <kbd>E</kbd> to open a stop</p>
@@ -46,7 +48,7 @@
     <button data-do="weather">Weather <kbd>Y</kbd></button>
     <button data-do="radio">Radio <kbd>Q</kbd></button>
     <button data-do="mute" aria-pressed="true">Sound <kbd>N</kbd></button>
-    <button data-do="graphics" class="wide">Graphics <kbd>G</kbd></button>
+    <span class="duo"><button data-do="graphics">Graphics <kbd>G</kbd></button><button data-do="tune" aria-label="Graphics settings" title="Graphics settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.3 4.8L10.4 1.5L13.6 1.5L13.7 4.8L15.9 5.7L18.3 3.5L20.5 5.7L18.3 8.1L19.2 10.3L22.5 10.4L22.5 13.6L19.2 13.7L18.3 15.9L20.5 18.3L18.3 20.5L15.9 18.3L13.7 19.2L13.6 22.5L10.4 22.5L10.3 19.2L8.1 18.3L5.7 20.5L3.5 18.3L5.7 15.9L4.8 13.7L1.5 13.6L1.5 10.4L4.8 10.3L5.7 8.1L3.5 5.7L5.7 3.5L8.1 5.7zM12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8z"/></svg></button><span id="rate" hidden></span></span>
     <button data-do="full" class="wide">Full screen <kbd>O</kbd></button>
     <button data-do="help" class="wide">Help <kbd>?</kbd></button>
   </nav>
@@ -64,7 +66,7 @@
     <canvas id="mini" width="440" height="300" aria-hidden="true"></canvas>
     <div id="district"></div>
   </div>
-  <div id="speed"><b id="kmh">0</b> km/h<span id="carname"></span>
+  <div id="speed"><b id="kmh">0</b> <span id="speed-unit">km/h</span><span id="carname"></span>
     <div id="m-wear" class="meter" hidden><span></span><i><i></i></i></div><div id="m-nitro" class="meter" hidden><span></span><i><i></i></i></div>
   </div>
   <div id="threat" hidden><svg viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-34-72Q0-88 34-72L0-99Z" fill="currentColor"/></svg><b id="threat-say"></b></div>
@@ -129,6 +131,14 @@
   <button class="btn primary" data-close>Keep driving</button>
 </div></dialog>
 
+<dialog id="tune" aria-labelledby="tune-title"><div class="tune">
+  <header><h2 id="tune-title">Graphics</h2><button class="g-shut" data-close aria-label="Close">×</button><p class="g-live" aria-hidden="true"></p></header>
+  <div class="levels"></div>
+  <p>Pick a level, or change anything below and it becomes your Custom one.</p>
+  <div class="knobs"></div>
+  <label class="g-check"><input type="checkbox" id="g-meter"><span>Show the frame rate while driving</span></label>
+</div></dialog>
+
 <dialog id="help" aria-labelledby="help-title"><div class="help">
   <h2 id="help-title">How to get around</h2>
   <dl>
@@ -144,7 +154,7 @@
     <div><dt><kbd>Q</kbd> or Radio</dt><dd>Change station. On foot, put your headphones on.</dd></div>
     <div><dt><kbd>M</kbd> or Map</dt><dd>The city map. Drag to move it, scroll or pinch to zoom, and pick a stop to be led there. Tap a landmark or any other place to drop a pin of your own.</dd></div>
     <div><dt><kbd>J</kbd></dt><dd>Your challenges: projects, coins and super cars. Or click them in the top right corner.</dd></div>
-    <div><dt><kbd>G</kbd></dt><dd>Change the graphics: Max, Medium or Fast. The city picks one for your machine, and once you choose, it keeps your choice.</dd></div>
+    <div><dt><kbd>G</kbd></dt><dd>Change the graphics: Fast, Medium or High. The city picks one for your machine, and once you choose, it keeps your choice. The gear next to Graphics opens every setting on its own: resolution, frame rate, ray tracing, shadows and more.</dd></div>
     <div><dt><kbd>O</kbd></dt><dd>Full screen, on and off</dd></div>
   </dl>
   <p>Green signs are projects, blue signs are about me, and the brown one is a time trial. Ten coins are hidden around town, from the marina to the estates, and a dirt track in the north-west leads up to the windmill. Find all ten, and whatever you are driving gets a serious upgrade. Breakpoint Bridge takes you west to Upstream Harbor, unless a boat is coming through. Then you wait, or you jump.</p>

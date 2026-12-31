@@ -48,17 +48,17 @@ export const Streets = {
     }
     // Where streets meet: road in the middle, and the pavement going round each corner
     for (const k in NODES) {
-      const n = NODES[k]; if (n.city) continue; if (n.end) { this.turnaround(n, A); continue; } const rim = [];
+      const n = NODES[k]; if (n.city) continue; if (n.end) { this.turnaround(n, A); continue; }
       for (const c of n.corners) {
-        const y = (a, s) => on(a.e, a.way > 0 ? s : a.e.L - s, q)[2], m = c.arc.length - 1, hp = y(c.p, c.p.cut[1]), hq = y(c.q, c.q.cut[0]), H = j => c.h[j], arc = c.arc.map((p, j) => [p[0], H(j), p[1]]); rim.push(...arc);
+        const y = (a, s) => on(a.e, a.way > 0 ? s : a.e.L - s, q)[2], m = c.arc.length - 1, hp = y(c.p, c.p.cut[1]), hq = y(c.q, c.q.cut[0]), H = j => c.h[j], arc = c.arc.map((p, j) => [p[0], H(j), p[1]]);
         if (!c.p.e.walk && !c.q.e.walk) { this.edging(arc, c.C || [n.x, n.z], !!c.C); continue; } if (!c.p.e.walk) this.taper(c.p, true); if (!c.q.e.walk) this.taper(c.q, false); const M = c.out.length - 1, out = c.out.map((p, j) => [p[0], (j === 0 ? hp : j === M ? hq : c.h[m >> 1]) + KERB, p[1]]), up = p => [p[0], p[1] + KERB, p[2]], shoulder = c.p.e.estate ? '#b9b2a2' : '#b9b8b2';
         if (c.bend) { const side = t => { const [a, b, d] = out, k = t * 2, p = k < 1 ? a : b, q = k < 1 ? b : d, f = k < 1 ? k : k - 1; return p.map((v, i) => v + (q[i] - v) * f); }; for (let j = 0; j < m; j++) this.sheet(pave, [up(arc[j]), up(arc[j + 1]), side((j + 1) / m), side(j / m)], shoulder); out.reverse(); }
         else this.sheet(pave, [...arc.map(up), ...out.reverse()], shoulder); this.curtain(pave, arc.map(up), KERB + .02, STONE); this.curtain(pave, out, 1, '#8d8a83'); /* out was turned round above, so this one looks away from the crossing */
         if (c.C && c.p.e.cross && c.q.e.cross && c.out.length > 2) { const O = c.out, dx = (c.p.dx + c.q.dx) * 1.7, dz = (c.p.dz + c.q.dz) * 1.7, h = n.h + KERB - .012; this.sheet(pave, [[O[0][0], hp + KERB - .012, O[0][1]], [O[1][0], h, O[1][1]], [O[2][0], hq + KERB - .012, O[2][1]], [O[1][0] + dx, h, O[1][1] + dz]], shoulder); } // the corner of the building stands a little back
-        if (c.C && c.p.e.cross && c.q.e.cross) { const [x, z] = c.arc[3], d = Math.hypot(x - c.C[0], z - c.C[1]), ux = (c.C[0] - x) / d, uz = (c.C[1] - z) / d; this.sheet(mark, [[x + ux * .3 - uz * 1.1, n.h + KERB + .015, z + uz * .3 + ux * 1.1], [x + ux * .3 + uz * 1.1, n.h + KERB + .015, z + uz * .3 - ux * 1.1], [x + ux * 1.4 + uz * 1.1, n.h + KERB + .015, z + uz * 1.4 - ux * 1.1], [x + ux * 1.4 - uz * 1.1, n.h + KERB + .015, z + uz * 1.4 + ux * 1.1]], '#d8a83a'); }
+        if (c.C && c.p.e.cross && c.q.e.cross) { const [x, z] = c.arc[3], d = Math.hypot(x - c.C[0], z - c.C[1]), ux = (c.C[0] - x) / d, uz = (c.C[1] - z) / d; this.sheet(mark, [[.3, -1.1], [.3, 1.1], [1.4, 1.1], [1.4, -1.1]].map(([i, l]) => { const X = x + ux * i + uz * l, Z = z + uz * i - ux * l; return [X, landHeight(X, Z) + .015, Z]; }), '#d8a83a'); }
       }
       if (n.bend) { const { C, r, arc, p } = n.bend, w = p.e.w, at = (q, o) => { const k = (r + w + o) / r; return [C[0] + (q[0] - C[0]) * k, n.h + .03, C[1] + (q[1] - C[1]) * k]; }; for (const l of [-.16, .16]) for (let i = 1; i < arc.length; i++) this.sheet(mark, [at(arc[i - 1], l - .06), at(arc[i], l - .06), at(arc[i], l + .06), at(arc[i - 1], l + .06)], Y); }
-      for (let i = 0; i < rim.length; i++) this.sheet(A, [[n.x, n.h, n.z], rim[i], rim[(i + 1) % rim.length]], '#ffffff', tar); if (n.arms.length > 2) this.crossing(n);
+      for (const T of n.fan || []) this.sheet(A, T, '#ffffff', tar); if (n.arms.length > 2) this.crossing(n);
     }
     this.bridge = new Bridge(this); this.bridge.build(); const mesh = A.mesh(this.asphalt, { cast: false }); this.scene.add(...split(mesh, 300)); delete this.B.tar;
     for (const k in beds) this.scene.add(...split(beds[k].mesh(weatherproof(new THREE.MeshStandardMaterial({ map: roadbed(k), roughness: .9 }), { puddles: 1 }), { cast: false }), 300));

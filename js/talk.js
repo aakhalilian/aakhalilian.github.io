@@ -112,18 +112,18 @@ export class Talk {
   // Point out somewhere they have not been yet, with real directions
   way(slug) {
     const g = this.g, p = g.p, m = g.markers.filter(q => q.stop && (slug ? q.stop.slug === slug : !g.found.has(q.stop.slug))).map(q => [route(p.x, p.z, { x: q.x, z: q.z, spot: q.stop.spot }).length * (q.stop.kind === 'project' ? 1 : 1.6), q]).sort((a, b) => a[0] - b[0]).slice(0, 2); if (!m.length) return pick(ALL_DONE);
-    const q = pick(m)[1], where = compass(q.x - p.x, q.z - p.z), place = q.stop.kind === 'place' ? { about: 'the About me building', contact: 'the Contact office' }[q.stop.slug] || q.stop.name : q.stop.name;
+    const q = pick(m)[1], where = compass(q.x - p.x, q.z - p.z), place = q.stop.kind === 'place' ? { about: 'the About me building' }[q.stop.slug] || q.stop.name : q.stop.name;
     g.target = q.stop.slug; return this.fill(this.bag.draw(WAY[this.who.role.tone]), { place, where }) + ' I\'ll put it on your sign.';
   }
   // Somewhere without a sign: they point, and your own sign stays as it is
   point(s) { const p = this.g.p; let [x, z] = s.at === 'square' ? [SQUARE.x, (SQUARE.z0 + SQUARE.z1) / 2] : s.at; if (x === null) x = p.x; return this.fill(this.bag.draw(POINT), { place: s.name, where: compass(x - p.x, z - p.z) }); }
-  // The stop they mean, if any. Its name has to stand on its own, and for About me and Contact it has to be about the way there.
+  // The stop they mean, if any. Its name has to stand on its own, and for About me it has to be about the way there.
   stop(q) { return this.g.stops.find(s => { const n = s.name.replace(/[^\p{L}\p{N}]+/gu, '.{1,3}'); return new RegExp(`(^|[^\\p{L}\\p{N}])${n}($|[^\\p{L}\\p{N}])`, 'iu').test(q) && (s.kind === 'project' || PLACE.test(q) || q.length < s.name.length + 4); }); }
   // Your own question. What they know for a fact is always a written line; the rest goes to the language model.
   type(text) {
     const q = text.replace(/\s+/g, ' ').trim(); if (!q || this.state !== 'open' || this.brain.state !== 'ready') return; this.input.value = ''; const g = this.g, r = this.who.role, named = this.stop(q), spot = PLACE.test(q) && SPOTS.find(s => s.when.test(q));
     if (named) return this.reply(q, this.way(named.slug)); if (spot) return this.reply(q, this.point(spot)); const f = FACTS.find(f => f.when.test(q)); if (!f) return this.reply(q, this.bag.draw(DODGE[r.tone]), true); if (Array.isArray(f.say)) return this.reply(q, this.bag.draw(g.touchy && f.tap || f.say));
-    if (f.say === 'name') return this.reply(q, `I'm ${r.name}. ${r.work}`); this.reply(q, f.say === 'way' ? this.way() : f.say === 'about' || f.say === 'contact' ? this.way(f.say) : this.answer(TOPICS.find(t => t.id === f.say || t.answer === f.say)));
+    if (f.say === 'name') return this.reply(q, `I'm ${r.name}. ${r.work}`); this.reply(q, f.say === 'way' ? this.way() : f.say === 'about' ? this.way(f.say) : this.answer(TOPICS.find(t => t.id === f.say || t.answer === f.say)));
   }
   async reply(you, line, free) {
     this.flush(); if (this.now) { this.past.push(this.now); this.past = this.past.slice(-TALK.memory); } this.now = [you, line]; this.model(); this.post(true, you); this.keep(true, you);

@@ -1,16 +1,17 @@
 // Heads-up display: guide sign, clock, weather, challenges, police stars, minimap and the full map.
 import { NITRO, POLICE } from './tuning.js';
 import { Atlas, theme } from './atlas.js';
-import { BigMap, far } from './bigmap.js';
+import { BigMap } from './bigmap.js';
+import { U } from './units.js';
 const $ = id => document.getElementById(id);
 
 export class Hud {
   constructor(game, pick, drop) {
-    this.g = game; this.atlas = new Atlas(game.world); this.big = new BigMap(game, this.atlas, pick, drop); this.mini = $('mini').getContext('2d'); this.slow = 0; this.last = {};
+    this.g = game; this.atlas = new Atlas(game.world); this.big = new BigMap(game, this.atlas, pick, drop); this.mini = $('mini').getContext('2d'); this.slow = 0; this.last = {}; $('speed-unit').textContent = U.speedName;
   }
   set(id, v) { if (this.last[id] !== v) { this.last[id] = v; $(id).textContent = v; } }
 
-  far(m) { return far(m); }
+  far(m) { return U.far(m); }
   meter(id, v, mode, label) { const e = $(id), w = `${Math.round(v * 100)}%`; if (this.last[id] !== w + mode) { this.last[id] = w + mode; e.dataset.mode = mode; e.children[0].textContent = label; e.children[1].firstElementChild.style.width = w; } }
 
   tick(dt) {
@@ -19,13 +20,13 @@ export class Hud {
       this.slow = .09; const goal = this.goal = g.goal(), c = g.p.car || g.p.boat || g.p.plane || (g.fall.on ? g.fall : null), up1 = g.p.plane?.fly ? g.p.plane.high : g.fall.on ? g.fall.high : null, P = g.progress(); $('guide').hidden = !goal;
       if (goal) {
         const r = this.route = g.route(goal), kind = goal.race ? 'race' : goal.kind; if ($('guide').dataset.kind !== kind) $('guide').dataset.kind = kind;
-        this.set('g-tab', goal.race ? `${g.race.street ? 'Street race ' : ''}${g.race.t.toFixed(1)} s` : kind === 'place' ? 'Services' : kind === 'race' ? 'Time trial' : kind === 'pin' ? 'Your pin' : `Exit ${goal.no}`); this.set('g-name', goal.name); this.set('g-dist', (g.race?.street ? g.street.lead ? '1st, ' : '2nd, ' : '') + far(r.length)); this.bearing = r.bearing;
+        this.set('g-tab', goal.race ? `${g.race.street ? 'Street race ' : ''}${g.race.t.toFixed(1)} s` : kind === 'place' ? 'Services' : kind === 'race' ? 'Time trial' : kind === 'pin' ? 'Your pin' : `Exit ${goal.no}`); this.set('g-name', goal.name); this.set('g-dist', (g.race?.street ? g.street.lead ? '1st, ' : '2nd, ' : '') + U.far(r.length)); this.bearing = r.bearing;
         $('g-arrow').style.transform = `rotate(${Math.round(-this.bearing * 8 / Math.PI) * 22.5}deg)`;
       } else this.route = null;
       this.set('clock', g.sky.clock); this.set('district', g.place());
       { const w = g.sky.weather, k = g.sky.night > .5 ? { clear: 'night', cloudy: 'dull' }[w] || w : w; if (this.last.sky !== k) { this.last.sky = k; const e = $('sky'); e.firstElementChild.setAttribute('href', `#i-${k}`); e.setAttribute('aria-label', g.weatherLabel()); } }
       const n = [P.found, P.coins, g.driven.size], of = [P.total, P.of, g.supers.length], sum = n.join(); if (this.last.goals !== sum) { const was = this.last.goals?.split(','); this.last.goals = sum; const b = $('goals-open'); b.setAttribute('aria-label', `Challenges: ${n[0]} of ${of[0]} projects, ${n[1]} of ${of[1]} coins, ${n[2]} of ${of[2]} super cars`); [...b.children].forEach((e, i) => { e.children[1].textContent = `${n[i]}/${of[i]}`; e.children[2].firstElementChild.style.width = `${n[i] / of[i] * 100}%`; e.classList.toggle('done', n[i] >= of[i]); if (was && n[i] > was[i]) { e.classList.remove('up'); void e.offsetWidth; e.classList.add('up'); } }); } /* the one that went up hops */
-      $('speed').hidden = !c; if (c) { this.set('kmh', String(Math.round(Math.abs(c.forward) * 3.6))); this.set('carname', up1 == null ? c.name : `${c.name} · ${Math.max(0, Math.round(up1))} m up`); }
+      $('speed').hidden = !c; if (c) { this.set('kmh', String(U.speed(c.forward))); this.set('carname', up1 == null ? c.name : `${c.name} · ${U.high(up1)} up`); }
       const N = c?.t.nitro, W = c && c.health < .995; $('m-nitro').hidden = !N; if (N) { const m = c.burning ? 'active' : c.fail || c.nitro < NITRO.again && !c.burning ? 'empty' : 'ready'; this.meter('m-nitro', c.nitro, m, { active: 'Nitro on', empty: 'Nitro empty', ready: 'Nitro' }[m]); }
       $('m-wear').hidden = !W; if (W) this.meter('m-wear', c.health, { ok: 'ready', worn: 'ready', severe: 'low' }[c.state] || 'empty', 'Integrity'); const b = $('t-boost'); b.hidden = !(N || c?.t.p.pedal); if (!b.hidden) this.set('t-boost', N ? 'Nitro' : 'Sprint');
       const w = g.police, on = w.wanted, hid = on && w.unseen > .6, key = on ? `${w.level}${hid}` : ''; if (this.last.want !== key) { this.last.want = key; g.on.wanted(on, w.level, POLICE.cruisers.length, hid); }

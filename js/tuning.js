@@ -1,6 +1,9 @@
 // Every number that decides how things drive, break, sound and chase. Change it here, not in the code.
 // Speeds are m/s, times are seconds, angles are radians.
 
+// How long a full day and night lasts, in real seconds. 1440 is 24 minutes: one game hour a minute.
+export const DAY = 1440;
+
 // How each class of vehicle handles. top, pow (acceleration) and grip live with each model in models.js.
 //   brake     stopping power              coast     how fast it slows with nothing pressed
 //   lock      steering angle              response  how quickly the wheels follow your hands
@@ -124,24 +127,41 @@ export const STREETLIFE = {
   horn: [14, 46], siren: [80, 210], clink: [.5, 2.6], toot: [22, 70], gull: [7, 24], chat: [5, 15], passing: 4, reach: 42,
 };
 
-// The graphics levels: Max, Medium and Fast, the three that G goes through, and Fast without shadows for machines that need even less.
+// The graphics levels: High, Medium and Fast, the three that G goes through, and Fast without shadows for machines that need even less.
 // fps: what the game aims for. limit: never draw more often than this (0: as often as the screen can; phones always stop at fps, to spare the battery)
 // side: the most pixels along the longer side of the picture (0: no limit). dpr, phone: the most pixels per point on sharp screens, on a computer and on a phone
 // floor: how far the picture may shrink when the machine can't keep up, before anything else changes. blades, flowers: share of the grass and flowers
 // view: how far you can see, in metres, before haze takes over (0: to the horizon). simple: plain balls for treetops
 export const LEVELS = [
-  { id: 'max', fps: 60, limit: 0, side: 0, dpr: 1.5, phone: 1.5, floor: .7, shadows: true, blades: 1, flowers: 1 },
-  { id: 'medium', fps: 60, limit: 0, side: 0, dpr: 1, phone: 1.25, floor: .7, shadows: true, blades: 30 / 52, flowers: 6 / 9 },
-  { id: 'fast', fps: 30, limit: 30, side: 768, dpr: 1, phone: 1, floor: .7, shadows: true, blades: 14 / 52, flowers: 3.5 / 9 },
-  { id: 'fast', fps: 30, limit: 30, side: 768, dpr: 1, phone: 1, floor: .55, shadows: false, blades: 0, flowers: 0, view: 240, simple: true },
+  { id: 'high', name: 'High', fps: 60, limit: 0, side: 0, dpr: 1.5, phone: 1.5, floor: .7, shadows: true, blades: 1, flowers: 1 },
+  { id: 'medium', name: 'Medium', fps: 60, limit: 0, side: 0, dpr: 1, phone: 1.25, floor: .7, shadows: true, blades: 30 / 52, flowers: 6 / 9 },
+  { id: 'fast', name: 'Fast', fps: 30, limit: 30, side: 768, dpr: 1, phone: 1, floor: .7, shadows: true, blades: 14 / 52, flowers: 3.5 / 9 },
+  { id: 'fast', name: 'Fast', fps: 30, limit: 30, side: 768, dpr: 1, phone: 1, floor: .55, shadows: false, blades: 0, flowers: 0, view: 240, simple: true },
 ];
 
-// Extra looks on top of the painted picture. Each has four numbers, one per graphics level: ray traced, painted, fast, plain. 0 turns it off there.
+// The settings behind the gear next to Graphics, for people who want to find out for themselves what runs well (panel.js shows them, device.js works them out)
+// of: what you can choose, value and label. at: what each graphics level uses. pipe: only possible in browsers that can draw the painted look
+export const KNOBS = [
+  { id: 'size', name: 'Resolution', text: 'Share of the pixels your screen has. Auto follows the level and drops a little when the game gets slow. Changes speed the most.', of: [[0, 'Auto'], [.5, '50%'], [.75, '75%'], [1, '100%'], [1.5, '150%']], at: [0, 0, 0, 0] },
+  { id: 'fps', name: 'Frame rate limit', text: 'The most pictures a second. A limit saves battery and heat.', of: [[30, '30'], [60, '60'], [120, '120'], [0, 'None']], at: [0, 0, 30, 30] },
+  { id: 'rays', name: 'Ray tracing', text: 'Real reflections in windows, cars and wet streets. High looks further. Heavy.', pipe: true, of: [[0, 'Off'], [1, 'Low'], [2, 'High']], at: [2, 0, 0, 0] },
+  { id: 'shadows', name: 'Shadows', text: 'High has sharper edges.', of: [[0, 'Off'], [1, 'Low'], [2, 'High']], at: [2, 2, 2, 0] },
+  { id: 'smooth', name: 'Edge smoothing', text: 'Takes the steps out of slanted lines.', pipe: true, of: [[0, 'Off'], [2, '2x'], [4, '4x']], at: [4, 4, 4, 4] },
+  { id: 'paint', name: 'Painted look', text: 'Brush strokes over the whole picture. Off is crisper and quicker.', pipe: true, of: [[0, 'Off'], [1, 'On']], at: [1, 1, 0, 0] },
+  { id: 'ao', name: 'Corner shading', text: 'Soft darkness in corners and under cars.', pipe: true, of: [[0, 'Off'], [1, 'On']], at: [1, 1, 0, 0] },
+  { id: 'light', name: 'Light effects', text: 'Haze, sun beams, glow, and colours that follow the time of day.', pipe: true, of: [[0, 'Off'], [1, 'On']], at: [1, 1, 0, 0] },
+  { id: 'shops', name: 'Shop interiors', text: 'Look into the shops instead of at a picture of them.', of: [[0, 'Off'], [1, 'On']], at: [1, 0, 0, 0] },
+  { id: 'grass', name: 'Grass and flowers', text: 'How thickly they grow.', of: [[0, 'Off'], [1, 'Low'], [2, 'Medium'], [3, 'High']], at: [3, 2, 1, 0] },
+  { id: 'view', name: 'View distance', text: 'How far you see before the haze takes over.', of: [[240, 'Short'], [600, 'Medium'], [0, 'Far']], at: [0, 0, 0, 240] },
+];
+// What some of those choices mean. rays: steps across the screen, and city blocks a ray can cross. shadows: pixels along the side of the shadow picture. grass: share of the blades and of the flowers
+export const KNOB = { rays: [[14, 0], [16, 4], [34, 9]], shadows: [0, 1536, 3072], grass: [[0, 0], [14 / 52, 3.5 / 9], [30 / 52, 6 / 9], [1, 1]], most: 5120 }; // most: never draw more pixels than this along the longer side
+
+// Extra looks on top of the painted picture. Each has four numbers, one per graphics level: High, Medium, Fast, Fast without shadows. 0 turns it off there.
 export const LOOK = {
   grade: [1, 1, 0, 0], // warm sunsets, cool nights: how far the colours move with the time of day
   haze: [1, 1, 0, 0], // air that thickens with distance and lights up towards a low sun
   shafts: [1, .8, 0, 0], // beams of light between buildings and trees when the sun is in view
-  wet: [34, 14, 0, 0], // steps to look for reflections on wet streets. The ray traced level always has them, the painted one only when it is wet
   lamps: [1, 1, .7, 0], // light under street lamps, stronger in rain and fog
   ripples: [1, 1, 0, 0], // rings where rain falls into puddles
   spray: [1, 1, .5, 0], // water thrown up behind tyres
