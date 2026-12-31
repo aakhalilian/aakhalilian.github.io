@@ -16,11 +16,11 @@ export class Pace {
   }
   down(p, awful) {
     const c = this.cfg; let t = this.tried; if (t && p <= t.p * .9) t = null; /* the last step helped */ else if (t && t.levels >= 2) return this.back();
-    const easier = c.level < 3 && (!c.manual || c.level === 2), smaller = c.scale > c.floor + .01; if (!easier && !smaller) { if (t) return this.back(); this.done = true; return null; }
+    const easier = c.level < 3 && !c.mine && (!c.manual || c.level === 2), smaller = !c.size && c.scale > c.floor + .01; /* settings you made yourself stay as they are */ if (!easier && !smaller) { if (t) return this.back(); this.done = true; return null; }
     const level = easier && (awful || !smaller || t?.scaled); this.tried = t ||= { p, level: c.level, scale: c.scale, levels: 0, scaled: false }; if (level) t.levels++; else t.scaled = true; this.rest(1.5);
     return level ? { level: c.level + 1, scale: 1 } : { level: c.level, scale: Math.max(c.floor, c.scale - STEP) };
   }
   back() { const t = this.tried; this.tried = null; this.done = true; return { level: t.level, scale: t.scale }; }
   // Half a minute without trouble: try sharper pictures again. If that is too much, never again
-  up() { const c = this.cfg; if (c.scale >= this.ceiling - .01 || this.good < 30) return null; this.good = 0; this.climbed = true; this.rest(1.5); return { level: c.level, scale: Math.min(this.ceiling, c.scale + STEP) }; }
+  up() { const c = this.cfg; if (c.size || c.scale >= this.ceiling - .01 || this.good < 30) return null; this.good = 0; this.climbed = true; this.rest(1.5); return { level: c.level, scale: Math.min(this.ceiling, c.scale + STEP) }; }
 }

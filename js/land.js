@@ -119,7 +119,7 @@ for (const k in NODES) {
     if (!I || !O || turn > 2.6) { // nearly straight on, or the outside of a bend: no corner to go round
       const s = 2; c.arc = [[n.x + nx * w1 + p.dx * s, n.z + nz * w1 + p.dz * s], ...(turn > 3.3 && I ? [[I[0], I[1]]] : []), [n.x + mx * w2 + q.dx * s, n.z + mz * w2 + q.dz * s]]; c.out = [[n.x + nx * o1 + p.dx * s, n.z + nz * o1 + p.dz * s], ...(turn > 3.3 && O ? [[O[0], O[1]]] : []), [n.x + mx * o2 + q.dx * s, n.z + mz * o2 + q.dz * s]]; p.cut[1] = q.cut[0] = s;
     } else {
-      const R = Math.min(p.e.walk ? 4.2 : 6, 9), t = Math.min(R / Math.tan(turn / 2), 9), r = t * Math.tan(turn / 2), T1 = [I[0] + p.dx * t, I[1] + p.dz * t], T2 = [I[0] + q.dx * t, I[1] + q.dz * t], C = [T1[0] + nx * r, T1[1] + nz * r], a0 = Math.atan2(T1[1] - C[1], T1[0] - C[0]); let da = Math.atan2(T2[1] - C[1], T2[0] - C[0]) - a0; da = Math.atan2(Math.sin(da), Math.cos(da));
+      const R = Math.min(p.e.walk ? 4.2 : 6, 9), far = p.e.cross && q.e.cross ? Math.min(16, Math.max(9, O[2] - I[2] + .01)) : 9 /* a sharp corner reaches as far as the two pavements lie over each other, or there is a hole between them */, t = Math.min(R / Math.tan(turn / 2), far), r = t * Math.tan(turn / 2), T1 = [I[0] + p.dx * t, I[1] + p.dz * t], T2 = [I[0] + q.dx * t, I[1] + q.dz * t], C = [T1[0] + nx * r, T1[1] + nz * r], a0 = Math.atan2(T1[1] - C[1], T1[0] - C[0]); let da = Math.atan2(T2[1] - C[1], T2[0] - C[0]) - a0; da = Math.atan2(Math.sin(da), Math.cos(da));
       for (let j = 0; j <= 6; j++) { const a = a0 + da * j / 6; c.arc.push([C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r]); } p.cut[1] = I[2] + t; const u = (T2[0] - n.x) * q.dx + (T2[1] - n.z) * q.dz; q.cut[0] = u; c.out = [[n.x + nx * o1 + p.dx * p.cut[1], n.z + nz * o1 + p.dz * p.cut[1]], [O[0], O[1]], [n.x + mx * o2 + q.dx * u, n.z + mz * o2 + q.dz * u]]; c.C = C; c.r = r; c.I = I;
       if (O[2] > p.cut[1]) c.out = [c.out[0], c.out[2]];
     } n.corners.push(c);
@@ -134,6 +134,16 @@ for (const e of EDGES) { const arm = (n, way) => n.arms.find(a => a.e === e && a
 // How high the kerb is along the arc of a corner: it follows both streets, also when one of them climbs
 const armY = (a, s) => on(a.e, a.way > 0 ? s : a.e.L - s, J)[2];
 for (const k in NODES) for (const c of NODES[k].corners || []) { const { n, p, q, arc } = c, m = arc.length - 1, M = arc[m >> 1], hp = armY(p, p.cut[1]), hq = armY(q, q.cut[0]), far = a => Math.max(0, (M[0] - n.x) * a.dx + (M[1] - n.z) * a.dz), mid = m < 3 ? n.h : (armY(p, far(p)) + armY(q, far(q))) / 2; c.h = arc.map((_, j) => { const t = j / m; return t < .5 ? mix(hp, mid, t * 2) : mix(mid, hq, t * 2 - 1); }); }
+// Where streets meet you stand on what streets.js draws there: the road, a fan round the middle of the crossing (n.fan, below), and the pavement round each corner
+const PATCHES = new Map(), patch = (up, P) => { for (let i = 1; i < P.length - 1; i++) { const [a, b, c] = [P[0], P[i], P[i + 1]], D = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]); if (Math.abs(D) < 1e-4) continue; const T = { a, b, c, D, up }, X = [a[0], b[0], c[0]], Z = [a[2], b[2], c[2]]; for (let i = Math.floor(Math.min(...X) / 8); i <= Math.floor(Math.max(...X) / 8); i++) for (let j = Math.floor(Math.min(...Z) / 8); j <= Math.floor(Math.max(...Z) / 8); j++) { const k = i * 4096 + j; (PATCHES.get(k) || PATCHES.set(k, []).get(k)).push(T); } } };
+for (const k in NODES) {
+  const n = NODES[k]; if (!n.corners?.length || n.bend) continue;
+  for (const c of n.corners) if (c.p.e.walk || c.q.e.walk) { const m = c.arc.length - 1, M = c.out.length - 1, hp = armY(c.p, c.p.cut[1]), hq = armY(c.q, c.q.cut[0]), O = c.out; patch(KERB, [...c.arc.map((p, j) => [p[0], c.h[j], p[1]]), ...O.map((p, j) => [p[0], j === 0 ? hp : j === M ? hq : c.h[m >> 1], p[1]]).reverse()]); if (c.C && c.p.e.cross && c.q.e.cross && M > 1) patch(KERB, [[O[0][0], hp, O[0][1]], [O[1][0], n.h, O[1][1]], [O[2][0], hq, O[2][1]], [O[1][0] + (c.p.dx + c.q.dx) * 1.7, n.h, O[1][1] + (c.p.dz + c.q.dz) * 1.7]]); }
+}
+function crossing(x, z) { // the height there with the kerb, or null. hit.up: how much of it is kerb
+  const l = PATCHES.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8)); if (!l) return null; let y = null;
+  for (const { a, b, c, D, up } of l) { const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / D, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / D, w = 1 - u - v; if (u < -.001 || v < -.001 || w < -.001) continue; const h = a[1] * u + b[1] * v + c[1] * w + up; if (y === null || h > y) { y = h; hit.up = up; } } return y;
+}
 // The rounded kerbs where a road leaves the city: how high it is there, or null everywhere else
 const JOINS = Object.values(NODES).filter(n => n.city).flatMap(n => n.arms.map(a => ({ ...a, n })));
 export function joinHeight(x, z) {
@@ -144,7 +154,7 @@ export function joinHeight(x, z) {
 const CELL = 16, map = new Map(), key = (a, b) => a * 4096 + b, put = (x0, z0, x1, z1, o) => { for (let a = Math.floor(x0 / CELL); a <= Math.floor(x1 / CELL); a++) for (let b = Math.floor(z0 / CELL); b <= Math.floor(z1 / CELL); b++) { const k = key(a, b); (map.get(k) || map.set(k, []).get(k)).push(o); } };
 for (const e of EDGES) for (let i = 0; i < e.n - 1; i++) { const r = e.w + e.walk + 1; put(Math.min(e.x[i], e.x[i + 1]) - r, Math.min(e.z[i], e.z[i + 1]) - r, Math.max(e.x[i], e.x[i + 1]) + r, Math.max(e.z[i], e.z[i + 1]) + r, { e, i }); }
 for (const k in NODES) { const n = NODES[k]; if (n.end) put(n.x - n.end - 3, n.z - n.end - 3, n.x + n.end + 3, n.z + n.end + 3, { n }); }
-export const hit = { h: 0, walk: false, e: null, s: 0, d: 0 }; // what the last call found
+export const hit = { up: 0, h: 0, walk: false, e: null, s: 0, d: 0 }; // what the last call found
 export function street(x, z, extra = 0) {
   const l = map.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); if (!l) return false; let best = 1e9; hit.e = null;
   for (const o of l) {
@@ -155,6 +165,20 @@ export function street(x, z, extra = 0) {
   if (!hit.e) return false; if (hit.walk && hit.e.walk && best < 4.5) for (const n of [hit.e.a, hit.e.b]) if (n.corners && Math.abs(x - n.x) < 18 && Math.abs(z - n.z) < 18) for (const c of n.corners) if (c.C && Math.hypot(x - c.C[0], z - c.C[1]) > c.r && (x - c.C[0]) * (c.I[0] - c.C[0]) + (z - c.C[1]) * (c.I[1] - c.C[1]) > 0) { const u = (x - c.I[0]) * c.p.dx + (z - c.I[1]) * c.p.dz, v = (x - c.I[0]) * c.q.dx + (z - c.I[1]) * c.q.dz, t = Math.hypot(c.arc[0][0] - c.I[0], c.arc[0][1] - c.I[1]); if (u > -.1 && v > -.1 && u + v < t * 1.5) hit.walk = false; } // inside the rounded corner it is road
   for (const n of [hit.e.a, hit.e.b]) if (n.bend) { const { C, r, R, p, q } = n.bend, X = x - n.x, Z = z - n.z; if (X * p.dx + Z * p.dz < p.cut[1] && X * q.dx + Z * q.dz < q.cut[0]) { const d = Math.hypot(x - C[0], z - C[1]); hit.walk = d < r || d > R; } }
   return true;
+}
+
+// The road in the middle of a crossing, as triangles round n: n.fan. streets.js draws them and you drive on them. On a hill they bend along with the streets:
+// flat ones from the middle to the kerbs would lie above a street that starts to climb further out, and end in a step across it
+for (const k in NODES) {
+  const n = NODES[k]; if (!n.corners?.length) continue; const mid = [n.x, n.h, n.z], flat = n.corners.every(c => c.h.every(h => Math.abs(h - n.h) < .03)), cuts = flat ? [1] : [.4, .55, .7, .85, 1];
+  // Heights along the line from the middle to a point on the rim. On a street it is the street's own, beside it the kerb's
+  const spoke = (x, z, kerb) => cuts.map(f => { const X = mix(n.x, x, f), Z = mix(n.z, z, f); return [X, f < 1 && street(X, Z) && hit.d <= 0 ? hit.h : kerb(f), Z]; });
+  const rim = n.corners.flatMap((c, i) => {
+    const { p, q, arc } = c, m = arc.length - 1, M = arc[m >> 1], far = a => Math.max(0, (M[0] - n.x) * a.dx + (M[1] - n.z) * a.dz), E = arc[m], S = n.corners[(i + 1) % n.corners.length].arc[0];
+    const round = arc.map(([x, z], j) => { const t = j / m; return spoke(x, z, f => { const y = m < 3 ? n.h : (armY(p, far(p) * f) + armY(q, far(q) * f)) / 2; return t < .5 ? mix(armY(p, p.cut[1] * f), y, t * 2) : mix(y, armY(q, q.cut[0] * f), t * 2 - 1); }); });
+    return flat ? round : [...round, ...[.25, .5, .75].map(u => { const x = mix(E[0], S[0], u), z = mix(E[1], S[1], u); return spoke(x, z, f => armY(q, Math.max(0, ((x - n.x) * q.dx + (z - n.z) * q.dz) * f))); })]; // across the mouth of the street
+  });
+  n.fan = rim.flatMap((a, i) => { const b = rim[(i + 1) % rim.length]; return cuts.flatMap((_, j) => j ? [[a[j - 1], a[j], b[j]], [a[j - 1], b[j], b[j - 1]]] : [[mid, a[0], b[0]]]); }); if (!n.bend) n.fan.forEach(T => patch(0, T));
 }
 
 /* ---------- the ground itself ---------- */
@@ -188,6 +212,7 @@ function shape(F, line, base) {
   const dip = (x, z, y) => { if (x < x0 || z < z0 || x >= F.x1 || z >= F.z1) return; const o = read(F, x, z) - y; if (o <= 0) return; const k = ((z - z0) / G | 0) * nx + ((x - x0) / G | 0); for (const i of [k, k + 1, k + nx, k + nx + 1]) h[i] -= o; }, q = [0, 0, 0, 0, 0];
   for (const e of EDGES) if (!e.bridge) for (let s = 0; s <= e.L; s += .8) { on(e, s, q); const W = e.w + e.walk + .4; for (let l = -W; l <= W; l += .8) dip(q[0] - q[4] * l, q[1] + q[3] * l, q[2] - .07); } for (const [x, z, y] of LOW) dip(x, z, y);
   for (const k in NODES) for (const c of NODES[k].corners || []) for (let j = 0; j < c.arc.length; j++) for (const u of j + 1 < c.arc.length ? [0, .33, .67] : [0]) { const [ax, az] = c.arc[j], [bx, bz] = c.arc[Math.min(j + 1, c.arc.length - 1)], n = c.n, X = mix(ax, bx, u) - n.x, Z = mix(az, bz, u) - n.z, H = mix(c.h[j], c.h[Math.min(j + 1, c.h.length - 1)], u), l = Math.hypot(X, Z); for (let d = 0; d < l + 1.2; d += .8) dip(n.x + X * d / l, n.z + Z * d / l, mix(n.h, H, Math.min(1, d / l)) - .1); }
+  for (const k in NODES) for (const [a, b, c] of NODES[k].fan || []) for (const [u, v] of [[1, 0], [0, 1], [0, 0], [.33, .33]]) { const w = 1 - u - v; dip(a[0] * u + b[0] * v + c[0] * w, a[2] * u + b[2] * v + c[2] * w, a[1] * u + b[1] * v + c[1] * w - .1); }
   F.land = land; F.near = near; F.wide = wide;
 }
 let made = false;
@@ -202,6 +227,6 @@ export const inHarbor = (x, z) => x < stream(z) && x > -970 && z > -640, inEstat
 export function landHeight(x, z) {
   if (x > -298 && x < 283 && z > -262) return null; // the city, most of the time
   const f = floors.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); if (f) for (const o of f) if (x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1) { const y = o.at(x, z); if (y !== null) return y; }
-  if (street(x, z) && !(Math.abs(x) < 296 && z > -260)) return hit.h + (hit.walk ? KERB : 0);
+  const y = crossing(x, z); if (y !== null) return y; if (street(x, z) && !(Math.abs(x) < 296 && z > -260)) return hit.h + (hit.up = hit.walk ? KERB : 0);
   if (inField(x, z)) return 0; if (inHarbor(x, z)) return z > 240 || x < -440 && x > -970 ? z > 240 ? DEEP : read(FIELDS.harbor, x, z) : DEEP; if (inEstates(x, z)) return read(FIELDS.estates, x, z); return null;
 }

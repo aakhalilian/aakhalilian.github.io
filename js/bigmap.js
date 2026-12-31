@@ -1,7 +1,7 @@
 // The big map: drag it, zoom it, and pick a stop or any other place to be led there.
 import { theme, BOUNDS } from './atlas.js';
+import { U } from './units.js';
 const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), STEP = 1.6, MOST = 6;
-export const far = m => m > 995 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`;
 
 export class BigMap {
   constructor(game, atlas, pick, drop) {
@@ -50,6 +50,6 @@ export class BigMap {
     A.labels(c, at, s, W, H, T, taken); if (g.race) g.race.gates.forEach((q, i) => { if (i < g.race.n) return; const [X, Y] = at(q.x, q.z); c.beginPath(); c.arc(X, Y, 9, 0, 7); c.fillStyle = '#6b4323'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '800 10px Overpass, sans-serif'; c.fillText(String(i + 1), X, Y + 1); });
     A.you(c, mx, my, Math.PI - g.p.h, 1, T); c.textAlign = 'left'; for (const [p, x, y] of say) { c.font = `800 ${p.on ? 15 : 13}px Overpass, sans-serif`; A.words(c, p.name, x, y, T === theme(true) ? '#ffffff' : p.m.signColor, T.halo, 4); } for (const p of pins) A.pin(c, p.X, p.Y, p.r, p.m.signColor, p.m.stop && g.found.has(p.m.stop.slug) ? '✓' : p.m.label);
     // How long a stretch is
-    const L = [500, 200, 100, 50, 20].find(v => v * s < 110) || 10; c.strokeStyle = T.text; c.lineWidth = 2; c.lineCap = 'butt'; const x1 = W - 66, y1 = H - 14; c.beginPath(); c.moveTo(x1 - L * s, y1 - 5); c.lineTo(x1 - L * s, y1); c.lineTo(x1, y1); c.lineTo(x1, y1 - 5); c.stroke(); c.font = '700 11px Overpass, sans-serif'; c.textAlign = 'right'; A.words(c, `${L} m`, x1, y1 - 11, T.text, T.halo, 3);
+    const [L, long] = U.bar(s, 110); c.strokeStyle = T.text; c.lineWidth = 2; c.lineCap = 'butt'; const x1 = W - 66, y1 = H - 14; c.beginPath(); c.moveTo(x1 - L * s, y1 - 5); c.lineTo(x1 - L * s, y1); c.lineTo(x1, y1); c.lineTo(x1, y1 - 5); c.stroke(); c.font = '700 11px Overpass, sans-serif'; c.textAlign = 'right'; A.words(c, long, x1, y1 - 11, T.text, T.halo, 3);
   }
 }

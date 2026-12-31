@@ -60,7 +60,7 @@ export const Lots = {
       on(e, s + k.w / 2, q); this.claim(Object.assign(k, { x, z, a, y: q[2] + KERB - Math.min(Math.abs(g) * k.w * .3, 1.2), g: g * f, e })); put(k); s += k.w + (k.gap || 0);
     }
   },
-  solid(o, h, { col = '#cfc8ba', k = 0 } = {}) { this.col.obox(o.x, o.z, o.w, o.d, o.a, h, o.y - 5, k); const s = Math.abs(Math.sin(o.a)), c = Math.abs(Math.cos(o.a)), t = Math.min(s, c) > .25 ? .82 : 1; this.boxes.push({ x: o.x, z: o.z, w: (o.w * c + o.d * s) * t, d: (o.w * s + o.d * c) * t, y0: o.y - 4, y1: o.y - 5 + h, col }); this.footprints.push([o.x, o.z, o.w, o.d, o.a]); },
+  solid(o, h, { col = '#cfc8ba', k = 0 } = {}) { const b = Math.max(5, o.deep || 0); /* on a hill the wall goes down to the lowest pavement */ this.col.obox(o.x, o.z, o.w, o.d, o.a, h - 5 + b, o.y - b, k); const s = Math.abs(Math.sin(o.a)), c = Math.abs(Math.cos(o.a)), t = Math.min(s, c) > .25 ? .82 : 1; this.boxes.push({ x: o.x, z: o.z, w: (o.w * c + o.d * s) * t, d: (o.w * s + o.d * c) * t, y0: o.y - b + 1, y1: o.y - 5 + h, col }); this.footprints.push([o.x, o.z, o.w, o.d, o.a]); },
 
   /* ---------- pavements ---------- */
   // Lamps, trees, parked cars and small things along one street

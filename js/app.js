@@ -1,12 +1,14 @@
 // Page shell: title screen, project list, dialogs and the buttons around the game.
 import { SITE, PROJECTS, PLACES } from './projects.js';
 import { probe, plan } from './device.js';
+import { loading } from './loading.js';
+import { Panel } from './panel.js';
 
 const $ = id => document.getElementById(id), KEY = 'costa-commit';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const all = [...PROJECTS.map((p, i) => ({ ...p, kind: 'project', tab: `Exit ${i + 1}`, no: i + 1 })), ...PLACES.map(p => ({ ...p, kind: 'place', tab: 'Services', no: p.slug[0].toUpperCase() }))];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
-let game, hud, store = { found: [], coins: [], best: 0, tips: [], wins: 0, driven: [] };
+let game, hud, panel, store = { found: [], coins: [], best: 0, tips: [], wins: 0, driven: [] };
 try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; if (store.stars) { if (!store.coins.length) store.coins = store.stars; delete store.stars; } } catch { /* private mode: play without saving */ }
 
 let last = null; try { last = JSON.parse(localStorage.getItem(KEY + '-at')); } catch { /* start at the beginning */ } // where you were last time. Kept apart, because it is saved every few seconds
@@ -39,7 +41,7 @@ function openStop(slug) {
 
 /* ---------- views and dialogs ---------- */
 const playing = () => document.body.dataset.view === 'game';
-const settle = () => { game?.setPaused(document.body.dataset.view === 'list' || !!document.querySelector('dialog[open]')); };
+const settle = () => { if (game) game.live = $('tune').open; game?.setPaused(document.body.dataset.view === 'list' || !!document.querySelector('dialog[open]')); };
 // Space is also the handbrake. If it is down while a dialog opens, letting go of it must not press the button in there.
 let space = false, spare = false;
 addEventListener('keydown', e => { if (e.code !== 'Space') return; if (!e.repeat) { space = true; spare = false; } else if (spare) e.preventDefault(); }, true);
@@ -93,7 +95,7 @@ const fade = () => { const f = $('fade'); f.classList.remove('on'); void f.offse
 
 /* ---------- controls ---------- */
 const act = {
-  map: openMap, goals: openGoals, list: () => view('list'), help: () => show($('help')), time: () => toast(`Skipping to ${game.sky.nextPhase().toLowerCase()}`), weather: () => toast(`Weather: ${game.sky.cycleWeather().toLowerCase()}`), radio: () => toast(game.sound.tune()), graphics: () => toast(game.cycleQuality()), full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => toast('Full screen is not available here')),
+  map: openMap, goals: openGoals, list: () => view('list'), help: () => show($('help')), time: () => toast(`Skipping to ${game.sky.nextPhase().toLowerCase()}`), weather: () => toast(`Weather: ${game.sky.cycleWeather().toLowerCase()}`), radio: () => toast(game.sound.tune()), graphics: () => toast(game.cycleQuality()), tune: () => { panel.sync(); show($('tune')); panel.count(); }, full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => toast('Full screen is not available here')),
   mute: () => { const m = !game.sound.muted; game.sound.setMuted(m); document.querySelector('[data-do=mute]').setAttribute('aria-pressed', !m); toast(m ? 'Sound off' : 'Sound on'); },
 };
 document.querySelector('[data-do=full]').hidden = !document.fullscreenEnabled; // iPhones have none
@@ -101,7 +103,7 @@ document.querySelectorAll('[data-do]').forEach(b => { b.onclick = () => { act[b.
 const KEYS = { KeyM: 'map', KeyJ: 'goals', KeyL: 'list', KeyT: 'time', KeyY: 'weather', KeyQ: 'radio', KeyN: 'mute', KeyG: 'graphics', KeyO: 'full' };
 addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; if (document.body.dataset.view === 'list') { if ((e.code === 'KeyL' || e.code === 'Escape') && !$('close-list').hidden) { e.stopImmediatePropagation(); $('close-list').click(); } return; } if (!game?.started || game.locked || game.talk.active) return;
-  if ($('map').open && e.code === 'KeyM') return $('map').close(); if ($('goals').open && e.code === 'KeyJ') return $('goals').close(); if (document.querySelector('dialog[open]')) return; if (e.key === '?') return act.help(); if (KEYS[e.code]) act[KEYS[e.code]]();
+  if ($('map').open && e.code === 'KeyM') return $('map').close(); if ($('goals').open && e.code === 'KeyJ') return $('goals').close(); if ($('tune').open && e.code === 'KeyG') { game.cycleQuality(); return panel.sync(); } if (document.querySelector('dialog[open]')) return; if (e.key === '?') return act.help(); if (KEYS[e.code]) act[KEYS[e.code]]();
 });
 $('prompt').onclick = () => { if (!game.rise()) game.interact(); if (document.activeElement === $('prompt')) $('view').focus(); }; // or the next Space would press it again
 
@@ -114,19 +116,23 @@ document.querySelector('[data-tap=swap]').onclick = () => game.swap(); $('t-fix'
 
 /* ---------- boot ---------- */
 const reading = location.hash === '#list'; if (reading) view('list');
+// The picture of the city stays until the real one is there to take its place
+const uncover = () => { const c = $('cover'); if (!c) return; c.classList.add('gone'); setTimeout(() => c.remove(), 900); };
 async function boot() {
-  const slug = location.hash.slice(1);
+  const slug = location.hash.slice(1), step = loading(v => { const n = `${Math.floor(v * 100)}%`; $('built').textContent = n; $('play').style.setProperty('--built', v); });
+  // The first part of the wait is files arriving, so count those
+  const files = window.PerformanceObserver && new PerformanceObserver(l => l.getEntries().forEach(e => { if (/\.js(\?|$)/.test(e.name)) step('code'); })); files?.observe({ type: 'resource', buffered: true });
   try {
-    const device = probe(), forced = new URLSearchParams(location.search).get('q'); if (!device.webgl2) throw new Error('This browser has no WebGL 2'); const gfx = plan(device, store.look, forced === null || !/^[0-3]$/.test(forced) ? null : +forced);
+    const device = probe(), forced = new URLSearchParams(location.search).get('q'); if (!device.webgl2) throw new Error('This browser has no WebGL 2'); const gfx = plan(device, store.look, forced === null || !/^[0-3]$/.test(forced) ? null : +forced, store.tune); gfx.meter = !!store.meter;
     const code = Promise.all([import('./game.js'), import('./hud.js')]), fonts = Promise.all(['900 40px Overpass', ...['Pacifico', 'Monoton', 'Limelight', 'Bungee', 'Abril Fatface', 'Press Start 2P'].map(f => `40px "${f}"`)].map(f => document.fonts.load(f).catch(() => {}))), wait = s => new Promise(r => setTimeout(r, s * 1000)), least = wait(8);
     const [{ Game }, { Hud }] = await code; await Promise.race([fonts, Promise.all([least, wait(2.5)])]); // the signs are painted once, so give their lettering a fair chance on a slow connection
-    await new Promise(r => setTimeout(r, 30)); // let the title paint first
-    const g = new Game($('view'), { site: SITE, projects: PROJECTS, places: PLACES, calm, touch, gfx, save: store, at: last, on: {
+    await new Promise(r => setTimeout(r, 30)); files?.disconnect(); // let the title paint first
+    const g = new Game($('view'), { site: SITE, projects: PROJECTS, places: PLACES, calm, touch, gfx, progress: step, save: store, at: last, on: {
       toast, banner, alert, wanted, fade, car: toast, hud: dt => hud?.tick(dt), stop: (slug, first) => { justFound = first && all.find(p => p.slug === slug).kind === 'project'; openStop(slug); }, save: s => { store = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not saved */ } }, keep: s => { try { localStorage.setItem(KEY + '-at', s); } catch { /* not saved */ } } } }); await g.build(); game = g;
-    hud = new Hud(game, pickStop, dropPin); if (new URLSearchParams(location.search).has('debug')) { const { Debug } = await import('./debug.js'); game.debug = new Debug(game); } await game.ready(); window.game = game; settle(); $('play').disabled = false; $('play').textContent = store.found.length || Number.isFinite(last?.x) ? 'Keep exploring' : 'Start driving';
+    hud = new Hud(game, pickStop, dropPin); panel = new Panel(game, $('tune'), $('rate')); if (new URLSearchParams(location.search).has('debug')) { const { Debug } = await import('./debug.js'); game.debug = new Debug(game); } await game.ready(); window.game = game; uncover(); settle(); $('play').classList.remove('building'); $('play').disabled = false; $('play').textContent = store.found.length || Number.isFinite(last?.x) ? 'Keep exploring' : 'Start driving';
     if (all.some(p => p.slug === slug)) openStop(slug);
   } catch (err) {
-    console.error(err); $('note').textContent = 'The city could not start in this browser, so here is everything as a list.'; $('note').hidden = false; $('play').hidden = true; view('list'); $('close-list').hidden = true; $(`row-${slug}`)?.scrollIntoView();
+    console.error(err); $('cover')?.remove(); $('note').textContent = 'The city could not start in this browser, so here is everything as a list.'; $('note').hidden = false; $('play').hidden = true; view('list'); $('close-list').hidden = true; $(`row-${slug}`)?.scrollIntoView();
   }
 }
 if (reading) $('close-list').addEventListener('click', boot, { once: true }); else boot(); // whoever comes for the list is not made to load a city

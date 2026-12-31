@@ -3,6 +3,8 @@ import { steady } from './steady.js';
 import * as THREE from '../lib/three.js';
 import { rng } from './textures.js';
 import { Clouds } from './clouds.js';
+import { DAY } from './tuning.js';
+import { time } from './units.js';
 
 // House style, applied to every three.js material before any are compiled.
 const SC = THREE.ShaderChunk;
@@ -179,6 +181,7 @@ export class Sky {
 
     this.sun = new THREE.SunLight(0xffffff, 3); this.sun.castShadow = true; const sh = this.sun.shadow; // two cascades follow the camera
     sh.mapSize.set(lite ? 1536 : 3072, lite ? 1536 : 3072); sh.camera.far = lite ? 260 : 460; sh.radius = 1.6; sh.bias = -.0009; sh.normalBias = .06; steady(sh);
+    this.sharp = n => { if (!n || sh.mapSize.x === n) return; sh.mapSize.set(n, n); sh.map?.dispose(); sh.map = null; }; // how many pixels the shadows are drawn with
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
     scene.add(this.sun, this.hemi);
     scene.fog = new THREE.FogExp2(0xffffff, .001);
@@ -250,14 +253,12 @@ export class Sky {
     const h = (this.hours + this.skip) % 24, p = PHASES.find(([, t]) => t > h + .3) || PHASES[0];
     this.skip += (p[1] - h + 24) % 24; return p[0];
   }
-  get clock() {
-    const m = Math.floor(this.hours * 60); return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  }
+  get clock() { return time(this.hours); }
 
   update(dt, focus) {
-    // A full day lasts eight minutes; skipping fast-forwards through it.
+    // A full day lasts DAY seconds; skipping fast-forwards through it.
     const jump = Math.min(this.skip, dt * 5); this.skip -= jump;
-    this.hours = (this.hours + dt * (this.slow ? .06 : 1) * 24 / 480 + jump) % 24;
+    this.hours = (this.hours + dt * (this.slow ? .06 : 1) * 24 / DAY + jump) % 24;
     surface.uTime.value += dt;
 
     if ((this.nextChange -= dt) < 0) {

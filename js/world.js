@@ -1,4 +1,5 @@
 // Costa Commit: streets, buildings, landmarks, props and everything you can crash into.
+import { shopRooms } from './shops.js';
 import * as THREE from '../lib/three.js';
 import * as T from './textures.js';
 import { weatherproof, surface } from './sky.js';
@@ -11,6 +12,7 @@ import { Streets } from './streets.js';
 import { Rim, onRim } from './rim.js';
 import { Lots } from './lots.js';
 import { Harbor } from './harbor.js';
+import { Slopes } from './slopes.js';
 import { gloss } from './boats.js';
 import { Estates } from './estates.js';
 import { Gardens } from './gardens.js';
@@ -530,7 +532,7 @@ export class World {
     this.mat = { roof: std({ roughness: .88 }), boat: gloss(std({ roughness: .42, emissive: '#ffcf8a', emissiveIntensity: 0 })), pave: std({ roughness: .9, map: T.paving() }), mark: std({ roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
     this.dusk.push(this.mat.boat); this.airportPaint(std);
     for (const [i, s] of this.styles.entries()) { this.mat[s] = rooms(weatherproof(new THREE.MeshStandardMaterial({ vertexColors: true, ...T.facade(s, 40 + i, this.lite ? 512 : 1024), roughness: 1, metalness: s === 'glass' ? .25 : 0, emissive: '#fff', emissiveIntensity: 0 }), { key: HOMES.has(s) ? 'homes' : 'offices' }), HOMES.has(s)); this.lit.push(this.mat[s]); await breathe(); }
-    this.mat.shop = new THREE.MeshStandardMaterial({ ...S.frontAtlas(), roughness: .5, emissive: '#fff', emissiveIntensity: 0 }); this.lit.push(this.mat.shop); await breathe();
+    this.mat.shop = shopRooms(new THREE.MeshStandardMaterial({ ...S.frontAtlas(), roughness: .5, emissive: '#fff', emissiveIntensity: 0 })); this.lit.push(this.mat.shop); await breathe();
     this.mat.signs = new THREE.MeshBasicMaterial({ map: S.signAtlas() }); await breathe(); this.mat.ads = S.screenMaterial(S.adAtlas(this.lite), surface.uTime); await breathe(); this.mat.wash = new THREE.MeshBasicMaterial({ vertexColors: true, map: T.uplight(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); this.mat.wash.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n#ifdef USE_FOG\n gl_FragColor.rgb-=fogColor*fogFactor;\n#endif'); }; /* haze only dims this light, it must not add its own colour to it */ this.mat.tube = new THREE.MeshBasicMaterial({ vertexColors: true }); this.mat.tick = new THREE.MeshBasicMaterial({ map: S.ticker() }); this.mat.marq = new THREE.MeshBasicMaterial({ map: S.marquees() }); this.mat.names = new THREE.MeshStandardMaterial({ map: T.streetNames(STREETS), roughness: .5 }); this.neon.push(this.mat.signs);
     for (const [k, c] of [['nsR', '#ff2a1a'], ['nsG', '#22ff88'], ['ewR', '#ff2a1a'], ['ewG', '#22ff88']]) { this.mat[k] = new THREE.MeshBasicMaterial(); this.mat[k].userData.c = new THREE.Color(c); }
     this.B.roof.calmTops(); for (const k in this.B) { const m = this.B[k].mesh(this.mat[k], { cast: !['pave', 'mark', 'names', 'signs', 'wash', 'ads', 'tube', 'tick', 'marq', 'nsR', 'nsG', 'ewR', 'ewG'].includes(k) }); this.scene.add(...(this.B[k].i.length > 24000 ? split(m, this.bare ? 60 : PITCH * 2) : [m])); await breathe(); }
@@ -681,4 +683,4 @@ export class World {
     const set = (m, on) => this.mat[m].color.copy(this.mat[m].userData.c).multiplyScalar(on ? 1.5 + L * 1.6 : .1); set('nsG', ns); set('nsR', !ns); set('ewG', ew); set('ewR', !ew);
   }
 }
-Object.assign(World.prototype, City, Rim, Streets, Lots, Gardens, Harbor, Estates, Plaza, Airport, { Builder });
+Object.assign(World.prototype, City, Rim, Streets, Lots, Gardens, Slopes, Harbor, Estates, Plaza, Airport, { Builder });

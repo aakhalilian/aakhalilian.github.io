@@ -9,7 +9,6 @@ import { SKY_GLSL } from './sky.js';
 import { PITCH } from './world.js';
 // The whole map in blocks of the same size, not just the city: the harbor is to the west, the estates north-east
 const X0 = -936, Z0 = -684, COLS = 22, ROWS = 13;
-import { LOOK } from './tuning.js';
 
 const SLOTS = 26;
 // Pack every building into a texture, one row per city block, so a shader can find them quickly.
@@ -40,11 +39,11 @@ function dabs(R) {
 export const kinds = scene => { const seen = new Set(), one = []; scene.traverse(o => { const k = o.material && `${o.material.id} ${!!o.isInstancedMesh} ${!!o.instanceColor}`; if (k && !seen.has(k)) { seen.add(k); one.push(o); } }); return one; };
 export async function rehearse(r, scene, view, target, rest) {
   const L = 7, cam = view.clone(), auto = r.shadowMap.autoUpdate; cam.layers.set(L); const lights = [], one = kinds(scene); cam.updateMatrixWorld(); scene.traverse(o => { if (o.isLight) lights.push(o); }); lights.forEach(l => l.layers.enable(L));
-  const programs = new Set();
+  const programs = new Set(), key = o => { const p = r.properties.get(o.material).currentProgram; return p && `${p.id} ${!!o.isInstancedMesh} ${!!o.instanceColor}`; }, keys = one.map(key), of = new Set(keys.filter(Boolean)).size + keys.filter(k => !k).length; // of: how many will be drawn
   for (const o of one) {
-    const p = r.properties.get(o.material).currentProgram, k = p && `${p.id} ${!!o.isInstancedMesh} ${!!o.instanceColor}`; if (k && programs.has(k)) continue; programs.add(k);
+    const k = key(o); if (k && programs.has(k)) continue; programs.add(k);
     const cull = o.frustumCulled, up = []; for (let q = o; q; q = q.parent) if (!q.visible) { q.visible = true; up.push(q); } const none = o.isInstancedMesh && !o.count; if (none) o.count = 1; o.layers.enable(L); o.frustumCulled = false; r.shadowMap.autoUpdate = false;
-    r.setRenderTarget(target); r.render(scene, cam); r.setRenderTarget(null); o.layers.disable(L); if (none) o.count = 0; o.frustumCulled = cull; up.forEach(q => { q.visible = false; }); r.shadowMap.autoUpdate = auto; await rest();
+    r.setRenderTarget(target); r.render(scene, cam); r.setRenderTarget(null); o.layers.disable(L); if (none) o.count = 0; o.frustumCulled = cull; up.forEach(q => { q.visible = false; }); r.shadowMap.autoUpdate = auto; await rest(of);
   }
   lights.forEach(l => l.layers.disable(L));
 }
@@ -54,10 +53,14 @@ const COMMON = `varying vec2 vUv; uniform sampler2D tC,tG,tD; uniform mat4 uP,uP
   vec3 vpos(vec2 uv){vec4 p=uPI*vec4(vec3(uv,textureLod(tD,uv,0.).x)*2.-1.,1.); return p.xyz/p.w;}
   float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}`;
 
+const WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); WHITE.needsUpdate = true; // no corner shading
+
 export class Pipeline {
-  constructor(renderer, scene, cam, sky, boxes, q = 0) {
-    const rays = q === 0, look = {}; for (const k in LOOK) look[k] = LOOK[k][q]; Object.assign(this, { r: renderer, scene, cam, sky, look, v: new THREE.Vector3() }); const type = THREE.HalfFloatType;
-    this.gb = new THREE.WebGLRenderTarget(4, 4, { count: 2, type, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }); this.gb.textures[1].minFilter = this.gb.textures[1].magFilter = THREE.NearestFilter;
+  // Everything the shaders are made for. Two looks with the same key can share a pipeline
+  static key(e) { return [e.rays, e.wet, e.blocks, e.paint, e.ao, e.light, e.smooth, e.grade, e.haze, e.shafts, e.glow].join(); }
+  constructor(renderer, scene, cam, sky, boxes, look) { // look: gfx.effects, see device.js
+    const rays = look.rays > 0; this.key = Pipeline.key(look); Object.assign(this, { r: renderer, scene, cam, sky, look, v: new THREE.Vector3() }); const type = THREE.HalfFloatType;
+    this.gb = new THREE.WebGLRenderTarget(4, 4, { count: 2, type, samples: look.smooth, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }); this.gb.textures[1].minFilter = this.gb.textures[1].magFilter = THREE.NearestFilter;
     const rt = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type, ...o }); this.ao = rt({ type: THREE.UnsignedByteType }); this.lit = rt(); this.ldr = rt({ type: THREE.UnsignedByteType }); this.beams = rt({ type: THREE.UnsignedByteType });
     this.quadScene = new THREE.Scene(); this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.quadScene.add(this.quad); this.quadCam = new THREE.Camera();
     const base = { tC: { value: this.gb.textures[0] }, tG: { value: this.gb.textures[1] }, tD: { value: this.gb.depthTexture }, uP: { value: cam.projectionMatrix }, uPI: { value: cam.projectionMatrixInverse }, uVI: { value: cam.matrixWorld }, uRes: { value: new THREE.Vector2() }, uTime: sky.u.uTime };
@@ -93,7 +96,7 @@ export class Pipeline {
       vec4 cityRay(vec3 o,vec3 d){
         vec3 inv=1./(d+vec3(1e-5)); vec2 cell=floor((o.xz-vec2(${X0}.,${Z0}.))/${PITCH}.), stp=sign(d.xz), edge=(vec2(${X0}.,${Z0}.)+(cell+max(stp,0.))*${PITCH}.-o.xz)*inv.xz, del=${PITCH}.*abs(inv.xz);
         vec4 none=vec4(0.); float best=1e9, face=0.; vec4 A=vec4(0.),B=vec4(0.); 
-        for(int s=0;s<9;s++){
+        for(int s=0;s<BLOCKS;s++){
           if(cell.x>=0.&&cell.y>=0.&&cell.x<${COLS}.&&cell.y<${ROWS}.){
             int row=int(cell.y)*${COLS}+int(cell.x);
             for(int k=0;k<${SLOTS};k++){
@@ -139,7 +142,7 @@ export class Pipeline {
           c=mix(c,uHor,(1.-exp(-max(far-60.,0.)*.0011))*.4*clear); c+=uGlow*(1.-uNight)*(1.-exp(-far*.007))*(pow(s,8.)*.42+pow(s,3.)*.1)*clear;
         }
         gl_FragColor=vec4(c,1.);
-      }`, { ...sky.u, tA: { value: this.ao.texture }, tB: { value: packBoxes(boxes) }, uSunDir: { value: new THREE.Vector3() }, uSunLight: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uFog: { value: scene.fog.color }, uFogD: { value: 0 }, uLights: { value: 0 }, uHaze: { value: look.haze }, uWet: { value: 0 } }, { STEPS: look.wet, GROW: rays ? '1.13' : '1.35', ...(rays && { RAYS: 1 }) });
+      }`, { ...sky.u, tA: { value: look.ao ? this.ao.texture : WHITE }, tB: { value: packBoxes(boxes) }, uSunDir: { value: new THREE.Vector3() }, uSunLight: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uFog: { value: scene.fog.color }, uFogD: { value: 0 }, uLights: { value: 0 }, uHaze: { value: look.haze }, uWet: { value: 0 } }, { STEPS: look.wet, GROW: rays ? '1.13' : '1.35', ...(rays && { RAYS: 1, BLOCKS: look.blocks }) });
 
     // Light streaming past whatever stands in front of the sun: how much open sky lies between each point and the sun
     this.beamMat = mk(`${COMMON} uniform vec2 uAt;
@@ -158,24 +161,24 @@ export class Pipeline {
     this.paintMat = mk(`${COMMON} uniform sampler2D tL;
       void main(){
         vec2 px=1./uRes; vec3 src=textureLod(tL,vUv,0.).rgb; vec4 g=textureLod(tG,vUv,0.); float z=textureLod(tD,vUv,0.).x, sky=step(1.,z), D=sky>.5?900.:-vpos(vUv).z;
-        float amt=sky>.5?1.:(dot(g.xyz,g.xyz)<.1?.0:mix(.62,1.,smoothstep(4.,45.,D)));
+        float amt=PAINT==0?0.:sky>.5?1.:(dot(g.xyz,g.xyz)<.1?.0:mix(.62,1.,smoothstep(4.,45.,D)));
         vec3 o=src;
         if(amt>.01){
           //DABS
         }
-        if(sky<.5&&D<160.){ // a soft drawn edge where surfaces meet
+        if(amt>.01&&sky<.5&&D<160.){ // a soft drawn edge where surfaces meet
           vec3 N=g.xyz; float e=0.; for(int k=0;k<4;k++){vec2 d=k==0?vec2(1,0):k==1?vec2(-1,0):k==2?vec2(0,1):vec2(0,-1); vec2 u=vUv+d*px*1.2; vec3 n=textureLod(tG,u,0.).xyz; float dz=D+vpos(u).z; e+=step(.35,1.-dot(N,n))*step(.1,dot(n,n))*.35+smoothstep(.02,.07,-dz/D-.0)*.0+smoothstep(.03,.12,(-vpos(u).z-D)/D);}
           o*=1.-min(e,1.)*.3*(1.-smoothstep(40.,160.,D))*step(.1,dot(N,N));
         }
         float v=length((vUv-.5)*vec2(1.,.8)); gl_FragColor=vec4(o*(1.-v*v*.24),1.);
-      }`, { tL: { value: this.ldr.texture } }); this.brush = this.paintMat.fragmentShader; this.load(3);
+      }`, { tL: { value: this.ldr.texture } }, { PAINT: look.paint ? 1 : 0 }); this.brush = this.paintMat.fragmentShader; this.load(3);
     this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), .3, .5, 1.45); const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = min( texture2D( tDiffuse, vUv ), vec4( 3. ) );');
   }
   setSize(w, h) {
     this.gb.setSize(w, h); this.lit.setSize(w, h); this.ldr.setSize(w, h); this.ao.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); this.beams.setSize(Math.ceil(w / 4), Math.ceil(h / 4)); this.bloom.setSize(w, h); this.base.uRes.value.set(w, h);
     const rad = THREE.MathUtils.clamp(Math.round(h / 330), 2, 5); if (this.rad !== rad) this.load(rad);
   }
-  load(rad) { this.rad = rad; this.paintMat.fragmentShader = this.brush.replace('//DABS', dabs(rad)); this.paintMat.needsUpdate = true; } // how thick the brush is, in pixels
+  load(rad) { if (this.rad && !this.look.paint) return; this.rad = rad; this.paintMat.fragmentShader = this.brush.replace('//DABS', this.look.paint ? dabs(rad) : ''); this.paintMat.needsUpdate = true; } // how thick the brush is, in pixels
   compile() { // must match the targets used in render()
     const jobs = [], r = this.r; for (const [m, t] of [[this.aoMat, this.ao], [this.litMat, this.lit], [this.beamMat, this.beams], [this.gradeMat, this.ldr], [this.paintMat, null]]) { this.quad.material = m; r.setRenderTarget(t); jobs.push(r.compileAsync(this.quadScene, this.quadCam)); } return jobs;
   }
@@ -198,7 +201,7 @@ export class Pipeline {
     this.beamMat.uniforms.uAt.value.set(x * .5 + .5, y * .5 + .5); this.gradeMat.uniforms.uSunny.value.copy(s.u.uSunCol.value); return this.look.shafts * (1 - S(Math.max(Math.abs(x), Math.abs(y)), .9, 1.7)) * (1 - s.night) * S(sun.y, -.06, .02) * (1 - s.now.cloud ** 2) * (.16 + .62 * this.gold);
   }
   render(dt, exposure) {
-    const r = this.r; this.prepare(exposure); r.setRenderTarget(this.gb); r.render(this.scene, this.cam); this.pass(this.aoMat, this.ao); this.pass(this.litMat, this.lit); const k = this.gradeMat.uniforms.uShaft.value = this.shafts(); if (k > .001) this.pass(this.beamMat, this.beams); this.bloom.render(r, null, this.lit, dt, false); this.pass(this.gradeMat, this.ldr); this.pass(this.paintMat, null);
+    const r = this.r; this.prepare(exposure); r.setRenderTarget(this.gb); r.render(this.scene, this.cam); if (this.look.ao) this.pass(this.aoMat, this.ao); this.pass(this.litMat, this.lit); const k = this.gradeMat.uniforms.uShaft.value = this.shafts(); if (k > .001) this.pass(this.beamMat, this.beams); if (this.look.light) this.bloom.render(r, null, this.lit, dt, false); this.pass(this.gradeMat, this.ldr); this.pass(this.paintMat, null);
   }
-  dispose() { for (const t of [this.gb, this.ao, this.lit, this.ldr, this.beams]) t.dispose(); this.gb.depthTexture.dispose(); this.bloom.dispose(); for (const m of [this.aoMat, this.litMat, this.beamMat, this.gradeMat, this.paintMat]) m.dispose(); }
+  dispose() { for (const t of [this.gb, this.ao, this.lit, this.ldr, this.beams]) t.dispose(); this.gb.depthTexture.dispose(); this.litMat.uniforms.tB.value.dispose(); this.quad.geometry.dispose(); this.bloom.dispose(); for (const m of [this.aoMat, this.litMat, this.beamMat, this.gradeMat, this.paintMat]) m.dispose(); }
 }
