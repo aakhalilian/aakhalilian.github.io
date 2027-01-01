@@ -8,6 +8,7 @@ import { steer, pace } from './pilot.js';
 import { glow } from './textures.js';
 import { POLICE as P, DAMAGE } from './tuning.js';
 import { inField } from './land.js';
+import { emit } from './bus.js';
 
 const clamp = THREE.MathUtils.clamp, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), ROLE = ['ram', 'left', 'block', 'right'];
 
@@ -52,7 +53,7 @@ export class Police {
   start(kind, by) {
     if (this.state === 'busted') return; const g = this.g, p = g.p; this.crime = null; this.unseen = 0; Object.assign(this.last, { x: p.x, z: p.z });
     if (this.wanted) { if (kind === 'assault' || kind === 'collision') this.since += 8; return; }
-    this.state = 'pursuit'; this.kind = kind; this.level = 1; this.since = 0; this.hold = 0; this.told = false; this.spawnIn = 2.5; this.say.length = 0; this.sayIn = 0;
+    this.state = 'pursuit'; emit('police_chase', { reason: kind }); this.kind = kind; this.level = 1; this.since = 0; this.hold = 0; this.told = false; this.spawnIn = 2.5; this.say.length = 0; this.sayIn = 0;
     this.tell(['POLICE ALERT: HOSTILE VEHICLE DETECTED', 'bad'], ['DISPATCH: PURSUIT AUTHORIZED', 'warn'], ['WANTED STATUS: ACTIVE', 'bad']);
     if (by?.unit?.leaving && by.state !== 'dead') this.recall(by);
     if (by && !by.unit) { const u = this.free(); if (u) { this.wake(u, by.x, by.z, by.h, by.vx, by.vz); u.dents = by.dents; u.glass = by.glass; u.health = by.health; u.state = by.state; u.weaken(); g.traffic.park(by); by.v = 0; } }
@@ -79,7 +80,7 @@ export class Police {
   // over: called off for good (fast travel, falling in the sea); otherwise you got away
   end(quiet) {
     if (this.state === 'calm') return; this.state = 'calm'; this.level = 0; this.log.length = 0; this.crime = null; this.say.length = 0; this.sayIn = 0; for (const v of this.units) if (v.mode === 'chase') { if (quiet) this.off(v); else v.unit.leaving = true; }
-    this.tell(['PURSUIT TERMINATED', 'good'], ['WANTED STATUS: CLEARED', 'good']);
+    if (!quiet) emit('police_escaped'); this.tell(['PURSUIT TERMINATED', 'good'], ['WANTED STATUS: CLEARED', 'good']);
   }
 
   update(dt) {
@@ -132,7 +133,7 @@ export class Police {
 
   /* ---------- busted ---------- */
   bust() {
-    const g = this.g; this.state = 'busted'; this.arrests++; this.t = 0; this.hold = 0; this.moved = false; this.crime = null; this.say.length = 0; this.sayIn = 0; g.locked = true; g.on.wanted(false); g.on.banner('BUSTED', g.p.car ? 'VEHICLE IMMOBILIZED' : 'You have been force quit', 'bad'); g.sound.busted(); if (g.race) g.endRace('Race abandoned');
+    const g = this.g; this.state = 'busted'; emit('police_busted'); this.arrests++; this.t = 0; this.hold = 0; this.moved = false; this.crime = null; this.say.length = 0; this.sayIn = 0; g.locked = true; g.on.wanted(false); g.on.banner('BUSTED', g.p.car ? 'VEHICLE IMMOBILIZED' : 'You have been force quit', 'bad'); g.sound.busted(); if (g.race) g.endRace('Race abandoned');
     this.tell(['PURSUIT TERMINATED', 'bad']);
   }
   arrest(dt) {

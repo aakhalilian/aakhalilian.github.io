@@ -5,6 +5,7 @@ import { CHUTE as T } from './tuning.js';
 import { LEVEL } from './sea.js';
 import { groundHeight } from './world.js';
 import { pipe } from './boats.js';
+import { emit } from './bus.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), mix = (a, b, k) => a + (b - a) * k, G = 9.81;
 // Legs, arms, knees, ankles, elbows, twist, sway, hands, lean: see POSE in gait.js
@@ -43,7 +44,7 @@ export class Fall {
   }
   land(y) {
     const g = this.g, w = g.walker, hard = -this.vy, glide = this.on === 'glide', wet = y < LEVEL - .8; w.y = wet ? w.y : y; w.vy = 0; w.v = glide ? Math.min(4, this.air) : w.v * .3; w.since = 0; w.was = [...this.now]; w.up = false; w.low = -.12; this.on = null; this.fold = glide ? 1 : 0; w.torso.rotation.x = 0; w.torso.position.set(0, 0, 0); this.lean = this.tip = 0; if (wet) { w.root.rotation.set(0, w.h, 0); return; } g.look.yaw = wrap(g.look.yaw); g.sound.burst(.1 + Math.min(.2, hard * .012), 420, .2); for (let i = 0; i < 5; i++) g.puff(w.x, y + .1, w.z);
-    if (glide) { this.jumps = (this.jumps || 0) + 1; g.on.toast(hard < T.soft ? 'Soft landing. Zero downtime' : 'Landed. Pull S just before the ground to land softer'); } else if (hard > 9) g.jolt(clamp(hard / 45, .1, .5), w.x + Math.sin(w.h), y, w.z + Math.cos(w.h), false);
+    if (glide) { this.jumps = (this.jumps || 0) + 1; emit('parachute_landed'); g.on.toast(hard < T.soft ? 'Soft landing. Zero downtime' : 'Landed. Pull S just before the ground to land softer'); } else if (hard > 9) g.jolt(clamp(hard / 45, .1, .5), w.x + Math.sin(w.h), y, w.z + Math.cos(w.h), false);
   }
   pose(dt) {
     const g = this.g, w = g.walker, N = this.now, glide = this.on === 'glide', P = glide ? HANG : DIVE, k = 1 - Math.exp(-dt * 6), t = this.time, tr = glide ? this.turn / T.turn : 0; for (let i = 0; i < 14; i++) { let v = P[i]; if (glide) { if (i === 2) v += .9 * this.brake + Math.max(0, -tr) * .8; if (i === 3) v += .9 * this.brake + Math.max(0, tr) * .8; if (i < 2) v += Math.sin(t * 1.3 + i * 2) * .06; } else if (i < 6) v += Math.sin(t * 7 + i * 1.7) * .045; N[i] += (v - N[i]) * k; }

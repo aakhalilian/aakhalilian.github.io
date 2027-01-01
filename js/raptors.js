@@ -7,6 +7,7 @@ import { shell, pieceOf, FOIL, thick } from './planes.js';
 import { LEVEL } from './sea.js';
 import { U } from './units.js';
 import { glow } from './textures.js';
+import { emit } from './bus.js';
 
 const G = 9.81, R = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), NAME = ['RAPTOR ONE', 'RAPTOR TWO'];
 const WARN = ['You are flying a stolen build. Turn back and land', 'This is not a staging environment. Land it now', 'Final warning. Next we push to production'], MISSED = ['Missile timed out', '404: target not found', 'Missed you by one. Classic', 'Cache miss', 'Target out of scope', 'Connection reset by pilot'], WALL = 'Blocked by a firewall';
@@ -61,7 +62,7 @@ export class Raptors {
   down() { this.go('watch'); this.lock = false; if (this.g.fall.on) this.say(0, 'Pilot is out. Ground units, this ticket is yours', 'bad'); }
   hunt(dt, o) {
     if (this.pair && (this.pair -= dt) <= 0) { this.pair = 0; this.fire(this.jets[this.wave % 2], o, this.wave - 1); }
-    if (this.wave >= T.waves.length) { if (this.shots.length || this.pair) return; this.beat = o; this.g.on.banner('YOU OWN THE SKY', o.hits ? 'Out of missiles. The Raptors are rolled back' : 'Every single missile dodged. The Raptors are rolled back', 'good'); this.g.sound.chime(true); return this.leave(); }
+    if (this.wave >= T.waves.length) { if (this.shots.length || this.pair) return; this.beat = o; emit('jets_beaten', { hits: o.hits || 0 }); this.g.on.banner('YOU OWN THE SKY', o.hits ? 'Out of missiles. The Raptors are rolled back' : 'Every single missile dodged. The Raptors are rolled back', 'good'); this.g.sound.chime(true); return this.leave(); }
     if (this.shots.some(s => !s.lost) || this.pair) return; const j = this.jets[this.wave % 2]; if (o.high < T.low) { this.lock = false; this.wait = Math.max(this.wait, 2); return; } // not over the roofs, and not while you are landing
     this.wait -= dt; this.lock = this.wait < T.lock; if (this.wait > 0 || Math.hypot(j.x - o.x, j.z - o.z) < T.back * .6 && this.wait > -5) return; const n = this.wave++; if (!n) this.say(j.i, 'Fox two. Shipping it', 'bad', 2.4); this.fire(j, o, n); if (T.waves[n] > 1) this.pair = .9; this.lock = false; this.wait = Math.max(T.rest[1], T.rest[0] - n * .7);
   }
@@ -120,7 +121,7 @@ export class Raptors {
   strike(o, s) {
     const g = this.g, hits = o.hits = (o.hits || 0) + 1, [x, y, z] = o.at(s.side * o.t.W * .3, -1, 1.2); this.boom(x, y, z, 1, o.vx * .8, o.vy, o.vz * .8); g.jolt(hits > 1 ? 1 : .8, x, y, z, true);
     if (hits < 2) { o.hurt = g.time; o.health = Math.min(o.health, .32); o.harm(0); o.bank += s.side * .7; o.v *= .92; o.climb -= .08; this.wait += 2.5; this.say(s.n % 2, 'Good hit. One more and it is garbage collected', 'bad', 3); g.on.toast(g.touchy ? 'The engine is burning. Tap Jump to get out, or keep dodging' : 'The engine is burning. F jumps out, or keep dodging'); return; }
-    this.lock = false; this.pair = 0; o.harm(1); o.state = 'dead'; const w = g.walker, W = g.wings; [w.x, w.y, w.z] = o.at(0, 1, o.t.roof + 1.4); w.h = o.h; g.p.plane = null; w.root.visible = true; o.empty = o.burning = true; Object.assign(o.input, { gas: 0, brake: 0, pull: -1, steer: s.side * .6 }); W.loose.push(o); W.out(o.h); g.fall.start(o.vx * .5, Math.max(13, o.vy + 13), o.vz * .5); this.go('watch'); g.on.banner('EJECTED', 'The plane has been garbage collected', 'bad'); g.on.toast(g.touchy ? 'Tap Open for the parachute' : 'Space opens the parachute');
+    this.lock = false; this.pair = 0; o.harm(1); o.state = 'dead'; const w = g.walker, W = g.wings; [w.x, w.y, w.z] = o.at(0, 1, o.t.roof + 1.4); w.h = o.h; g.p.plane = null; w.root.visible = true; o.empty = o.burning = true; Object.assign(o.input, { gas: 0, brake: 0, pull: -1, steer: s.side * .6 }); W.loose.push(o); W.out(o.h); g.fall.start(o.vx * .5, Math.max(13, o.vy + 13), o.vz * .5); this.go('watch'); emit('jets_shot_you_down'); g.on.banner('EJECTED', 'The plane has been garbage collected', 'bad'); g.on.toast(g.touchy ? 'Tap Open for the parachute' : 'Space opens the parachute');
   }
 
   /* ---------- telling you ---------- */
