@@ -4,6 +4,7 @@ import { route } from './roads.js';
 import { NAMES, PEOPLE, GREET, MOMENT, TOPICS, WAY, HINT, ALL_DONE, NO_COINS, FACTS, DODGE, PLACE, SPOTS, POINT } from './lines.js';
 import { SQUARE } from './city.js';
 import { TALK } from './tuning.js';
+import { emit } from './bus.js';
 
 const pick = a => a[(Math.random() * a.length) | 0], wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), KEY = 'costa-commit-model', an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w, compass = (dx, dz) => { const a = Math.max(Math.abs(dx), Math.abs(dz)), n = Math.round(a / 72), ns = Math.abs(dz) > a * .4, ew = Math.abs(dx) > a * .4; return a < 40 ? 'just around the corner' : `${n < 2 ? 'a block' : `${['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][n - 2] || n} blocks`} ${ns ? dz < 0 ? 'north' : 'south' : ''}${ns && ew ? '-' : ''}${ew ? dx > 0 ? 'east' : 'west' : ''}`; };
 // Hands out everything once, in random order, before repeating anything
@@ -70,7 +71,7 @@ export class Talk {
   face(dt) { const g = this.g, w = g.walker, q = this.who, a = Math.atan2(q.x - w.x, q.z - w.z), k = Math.min(1, dt * 6), L = g.look; w.h += wrap(a - w.h) * k; q.hold = Math.atan2(w.x - q.x, w.z - q.z); q.says = Math.max(0, (q.says || 0) - dt); L.yaw += wrap(a + .5 - L.yaw) * Math.min(1, dt * 4); L.pitch += (-.02 - L.pitch) * Math.min(1, dt * 4); L.idle = 0; this.write(dt); }
 
   open() {
-    if (this.active || !this.near) return; const g = this.g, q = this.who = this.near, r = q.role; this.near = null; q.curious = false; this.state = 'open'; this.turn = (this.turn || 0) + 1; this.was = { yaw: g.look.yaw, pitch: g.look.pitch }; this.past = []; this.now = null; this.input.value = ''; g.keys.clear(); Object.assign(g.touch, { x: 0, y: 0, gas: 0, brake: 0, hand: 0 }); q.hold = Math.atan2(g.walker.x - q.x, g.walker.z - q.z);
+    if (this.active || !this.near) return; const g = this.g, q = this.who = this.near, r = q.role; this.near = null; q.curious = false; this.state = 'open'; emit('talk_started', { person: r.name }); this.turn = (this.turn || 0) + 1; this.was = { yaw: g.look.yaw, pitch: g.look.pitch }; this.past = []; this.now = null; this.input.value = ''; g.keys.clear(); Object.assign(g.touch, { x: 0, y: 0, gas: 0, brake: 0, hand: 0 }); q.hold = Math.atan2(g.walker.x - q.x, g.walker.z - q.z);
     this.$('.t-name').textContent = r.name; this.$('.t-job').textContent = r.job[0].toUpperCase() + r.job.slice(1); const woman = /woman/.test(q.kind), old = q.kind.startsWith('old'), seed = [...r.name].reduce((a, c) => a + c.charCodeAt(0), 0); this.face1 = c => portrait(c, q.who?.cols || ME, seed, woman, old); this.face1(this.$('.t-face'));
     this.pane.replaceChildren(); r.chat ||= []; for (const m of r.chat) this.post(m.me, m.text, m.time, true); this.pane.append(el('div', 't-note', r.met ? 'They remember you' : 'They stop and look up')); this.el.classList.remove('busy'); this.down(); this.el.hidden = false; document.body.classList.add('talking'); this.model(); this.$('[data-say=greet]').focus({ preventScroll: true }); this.brain.able().then(ok => { if (ok && this.brain.remembered) this.brain.load(); this.model(); });
   }

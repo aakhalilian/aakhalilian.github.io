@@ -5,6 +5,7 @@ export const SITE = {
   hillSign: 'AAKHALILIAN', // the letters on the hill, 12 or fewer looks best
   city: 'Costa Commit',
   github: 'https://github.com/aakhalilian',
+  analytics: 'G-HEBMKCPSR0', // your Google Analytics measurement ID. While this is empty, nothing is measured
 };
 
 // Where people find you. photo: a square picture in the img folder. As long as that file isn't there, the card shows your initials

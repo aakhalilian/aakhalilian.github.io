@@ -4,6 +4,7 @@ import { EDGES, KERB, DEEP, floor, stream, on } from './land.js';
 import { BOATS, sailing } from './boats.js';
 import { groundHeight } from './world.js';
 import { BRIDGE as T } from './tuning.js';
+import { emit } from './bus.js';
 
 const Z = -252, EAST = -374, WEST = -414, MID = -394, TOP = 3.8, LEVEL = -1.55, HALF = 8.6, ROAD = 6.2, GATES = [60, 150], ease = k => k * k * (3 - 2 * k), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), RED = '#c4472f', STONE = '#e3d9c6', IRON = '#33373b';
 export class Bridge {
@@ -82,7 +83,7 @@ export class Bridge {
     if (this.phase === 'warn' && this.t > T.warn) go('gates'); else if (this.phase === 'gates' && this.t > T.gates && !this.busy(g)) { go('raise'); if (loud) g.sound.motor?.(loud, T.move); } else if (this.phase === 'raise') { this.set(ease(Math.min(1, this.t / T.move)) * T.angle); if (this.t >= T.move) go('open'); }
     else if (this.phase === 'open' && !hail && (!b || (Z - b.z) * b.dir < -24)) { go('lower'); if (loud) g.sound.motor?.(loud, T.move); } else if (this.phase === 'lower') { this.set((1 - ease(Math.min(1, this.t / T.move))) * T.angle); if (this.t >= T.move) { this.set(0); go('lift'); if (near < 130) g.on.alert('EXECUTION RESUMED', 'good'); } } else if (this.phase === 'lift' && this.t > T.gates) go('closed');
     // Over the gap in the air: that deserves a mention
-    const c = p.car; if (c?.air && this.a > .12 && Math.abs(c.z - Z) < HALF + 2 && c.y > TOP) { this.leapt = Math.sign(c.vx); } else if (this.leapt && c && !c.air) { const over = this.leapt > 0 ? c.x > MID + 3 : c.x < MID - 3; if (over && groundHeight(c.x, c.z) > 0) { this.jumps++; g.on.banner('Breakpoint skipped', 'You stepped right over it'); g.sound.chime(); } this.leapt = 0; }
+    const c = p.car; if (c?.air && this.a > .12 && Math.abs(c.z - Z) < HALF + 2 && c.y > TOP) { this.leapt = Math.sign(c.vx); } else if (this.leapt && c && !c.air) { const over = this.leapt > 0 ? c.x > MID + 3 : c.x < MID - 3; if (over && groundHeight(c.x, c.z) > 0) { this.jumps++; emit('bridge_jumped'); g.on.banner('Breakpoint skipped', 'You stepped right over it'); g.sound.chime(); } this.leapt = 0; }
   }
   set(a) { this.a = a; for (const l of this.leaves) l.rotation.z = a; for (const r of this.rails) r.h = a > .02 ? TOP + 20 : TOP + 1.2; }
 }

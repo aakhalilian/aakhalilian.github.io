@@ -3,6 +3,7 @@ import { nodeX, nodeZ, COLS, ROWS, groundHeight } from './world.js';
 import { route, street, corner, inCity } from './roads.js';
 import { steer, pace, ahead } from './pilot.js';
 import { STREET } from './tuning.js';
+import { emit } from './bus.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), LINES = ['You are on.', 'Try to keep up.', 'Finally. I was idling.', 'Loser buys the coffee.', 'First one there gets to name the branch.'];
 export class Street {
@@ -26,7 +27,7 @@ export class Street {
     if (v.mode === 'lane') g.traffic.release(v); v.repair(); v.nitro = 1; const at = (o, k) => ({ x: sx + rx * o, z: sz + rz * o, h, y: groundHeight(sx, sz), vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, air: false, pitch: 0, roll: 0, stun: 0 });
     for (const o of g.traffic.cars) if (o !== v && o !== c && o.mode !== 'off') { const f = (o.x - sx) * di + (o.z - sz) * dj, l = Math.abs((o.x - sx) * rx + (o.z - sz) * rz); if (f > -14 && f < 52 && l < 7) g.traffic.park(o); }
     Object.assign(v, at(-1.7), { mode: 'race', unit: null, race: { stuck: 0, rev: 0, tries: 0, plan: 0, path: null, n: 0, skill: STREET.skill[0] + Math.random() * (STREET.skill[1] - STREET.skill[0]) } }); v.root.visible = true; v.sync(1); g.placeAt(sx + rx * 2.6, sz + rz * 2.6, h); g.near = null;
-    g.race = { street: true, gates, n: 0, t: 0, wait: 3.9, rival: v, name: v.name }; g.gate.g.visible = true; g.setGate(); g.on.banner('STREET RACE', `${v.name}: "${LINES[(Math.random() * LINES.length) | 0]}"`); g.sound.beep(440);
+    g.race = { street: true, gates, n: 0, t: 0, wait: 3.9, rival: v, name: v.name }; g.gate.g.visible = true; g.setGate(); emit('race_started', { race: 'Street race', vehicle: v.name }); g.on.banner('STREET RACE', `${v.name}: "${LINES[(Math.random() * LINES.length) | 0]}"`); g.sound.beep(440);
   }
   // Who is ahead: gates passed, then distance to the next one
   score(n, x, z) { const G = this.g.race.gates[Math.min(n, this.g.race.gates.length - 1)]; return n * 1000 - Math.hypot(G.x - x, G.z - z); }
@@ -38,7 +39,7 @@ export class Street {
     const v = R.rival, G = R.gates[v.race.n]; if (Math.hypot(G.x - v.x, G.z - v.z) < 11) { v.race.n++; v.race.path = null; if (v.race.n >= R.gates.length) return this.finish(false); }
   }
   finish(won, why) {
-    const g = this.g, R = g.race; if (!R) return; const v = R.rival; g.race = null; g.gate.g.visible = false; if (won) { g.save.wins = (g.save.wins || 0) + 1; g.persist(); } g.sound.chime(won);
+    const g = this.g, R = g.race; if (!R) return; const v = R.rival; g.race = null; g.gate.g.visible = false; if (won) { g.save.wins = (g.save.wins || 0) + 1; g.persist(); } g.sound.chime(won); emit('race_finished', { race: 'Street race', result: won ? 'won' : 'lost', seconds: Math.round(R.t), vehicle: R.name });
     g.on.banner(won ? 'RACE WON' : 'RACE LOST', why || `${R.t.toFixed(1)} s against the ${R.name}${won ? `. ${g.save.wins} won so far` : ''}`, won ? 'good' : 'bad'); this.leave(v);
   }
   // Back to being traffic: drive off normally, and slip into a lane once nobody is looking

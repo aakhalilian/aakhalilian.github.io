@@ -3,6 +3,7 @@ import { SITE, PROJECTS, PLACES } from './projects.js';
 import { probe, plan } from './device.js';
 import { loading } from './loading.js';
 import { Panel } from './panel.js';
+import { emit } from './bus.js';
 
 const $ = id => document.getElementById(id), KEY = 'costa-commit';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -54,11 +55,12 @@ document.querySelectorAll('dialog').forEach(d => { d.addEventListener('close', (
 
 function view(v) {
   const was = document.body.dataset.view; document.body.dataset.view = v; $('list').hidden = v !== 'list'; $('hud').hidden = v !== 'game'; settle();
+  if (v === 'list' && was !== 'list') emit('list_opened', { from: was });
   if (v === 'list') { $('close-list').textContent = game?.started ? 'Back to the city' : 'Back to the start'; $('list').scrollTop = 0; history.replaceState(null, '', '#list'); } else history.replaceState(null, '', location.pathname + location.search);
   if (v === 'list') $('list').focus({ preventScroll: true }); else if (was === 'list') $(v === 'game' ? 'view' : 'show-list').focus(); // so the arrow keys scroll the list, and drive again afterwards
 }
 $('show-list').onclick = () => view('list'); $('close-list').onclick = () => view(game?.started ? 'game' : 'title');
-$('play').onclick = () => { game.start(); view('game'); $('view').focus(); $('play').blur(); };
+$('play').onclick = () => { emit('game_started', { returning: !!last || store.found.length > 0 }); game.start(); view('game'); $('view').focus(); $('play').blur(); };
 
 // The map leads you to whatever you pick on it, or in the list next to it. Jumping there is one more press
 const STOPS = [...all, { slug: 'race', name: 'Hotfix Run', kind: 'race', no: '⚑' }], sayNo = (e, p) => { e.textContent = store.found.includes(p.slug) ? '✓' : p.no; e.dataset.kind = p.kind; };
@@ -131,11 +133,12 @@ async function boot() {
     const [{ Game }, { Hud }] = await code; await Promise.race([fonts, Promise.all([least, wait(2.5)])]); // the signs are painted once, so give their lettering a fair chance on a slow connection
     await new Promise(r => setTimeout(r, 30)); files?.disconnect(); // let the title paint first
     const g = new Game($('view'), { site: SITE, projects: PROJECTS, places: PLACES, calm, touch, gfx, progress: step, save: store, at: last, on: {
-      toast, banner, alert, wanted, fade, car: toast, hud: dt => hud?.tick(dt), stop: (slug, first) => { justFound = first && all.find(p => p.slug === slug).kind === 'project'; openStop(slug); }, save: s => { store = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not saved */ } }, keep: s => { try { localStorage.setItem(KEY + '-at', s); } catch { /* not saved */ } } } }); await g.build(); game = g;
+      toast, banner, alert, wanted, fade, car: n => { toast(n); emit('ride', { vehicle: n }); }, hud: dt => hud?.tick(dt), stop: (slug, first, P) => { const { kind } = all.find(p => p.slug === slug); justFound = first && kind === 'project'; openStop(slug); emit('stop_opened', { stop: slug, kind, first, count: P.found, total: P.total }); }, save: s => { store = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not saved */ } }, keep: s => { try { localStorage.setItem(KEY + '-at', s); } catch { /* not saved */ } } } }); await g.build(); game = g;
     hud = new Hud(game, pickStop, dropPin); panel = new Panel(game, $('tune'), $('rate')); if (new URLSearchParams(location.search).has('debug')) { const { Debug } = await import('./debug.js'); game.debug = new Debug(game); } await game.ready(); window.game = game; uncover(); settle(); $('play').classList.remove('building'); $('play').disabled = false; $('play').textContent = store.found.length || Number.isFinite(last?.x) ? 'Keep exploring' : 'Start driving';
+    emit('city_ready', { seconds: Math.round(performance.now() / 1000), machine: gfx.tier, controls: touch ? 'touch' : 'keyboard' });
     if (all.some(p => p.slug === slug)) openStop(slug);
   } catch (err) {
-    console.error(err); $('cover')?.remove(); $('note').textContent = 'The city could not start in this browser, so here is everything as a list.'; $('note').hidden = false; $('play').hidden = true; view('list'); $('close-list').hidden = true; $(`row-${slug}`)?.scrollIntoView();
+    console.error(err); emit('city_failed', { reason: String(err?.message || err).slice(0, 100) }); $('cover')?.remove(); $('note').textContent = 'The city could not start in this browser, so here is everything as a list.'; $('note').hidden = false; $('play').hidden = true; view('list'); $('close-list').hidden = true; $(`row-${slug}`)?.scrollIntoView();
   }
 }
 if (reading) $('close-list').addEventListener('click', boot, { once: true }); else boot(); // whoever comes for the list is not made to load a city
